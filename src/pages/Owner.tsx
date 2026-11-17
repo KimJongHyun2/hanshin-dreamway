@@ -12,12 +12,10 @@ import {
   useAppState,
   useStore,
   useStores,
-  type StatusKind,
 } from "@/lib/state"
-import { Cancel01Icon, CheckmarkCircle02Icon, Moon02Icon, Note01Icon, QrCodeIcon, Sun03Icon } from "@hugeicons/core-free-icons"
-import type { IconSvgElement } from "@hugeicons/react"
+import { Analytics01Icon, Note01Icon, QrCodeIcon } from "@hugeicons/core-free-icons"
 
-import { Btn, Card, Chevron, Icon, SectionTitle, Shell, Thumb, cx, dateTime, fieldClass, statusLabel, toast } from "@/ui"
+import { Btn, Card, Chevron, SectionTitle, Shell, Thumb, cx, dateTime, fieldClass, toast } from "@/ui"
 
 // 사장님 화면의 원칙: 글씨는 크게, 한 화면에 할 일은 하나씩, 1분 안에 끝나게.
 
@@ -61,7 +59,7 @@ export function OwnerLayout() {
   const store = useStore(id)
   if (!store) return <Navigate to="/o" replace />
   const tabs = [
-    { to: `/o/${store.id}`, label: "오늘", icon: Sun03Icon, end: true },
+    { to: `/o/${store.id}`, label: "우리 가게", icon: Analytics01Icon, end: true },
     { to: `/o/${store.id}/info`, label: "가게 정보", icon: Note01Icon },
     { to: `/o/${store.id}/qr`, label: "도장 QR", icon: QrCodeIcon },
   ]
@@ -74,24 +72,48 @@ export function OwnerLayout() {
 
 const useOwnerStore = () => useOutletContext<Store>()
 
-// ───────── 오늘 ─────────
+// ───────── 우리 가게 ─────────
+// 사장님이 매일 해야 하는 일은 없다. 열면 학생들의 관심이 보이고, 올리고 싶을 때만 소식을 올린다.
+// 숫자는 이 가게의 것만 보여준다. 다른 가게와 비교하거나 순위를 매기지 않는다.
+// 줄어든 것은 강조하지 않는다. 기록이 없을 때는 0 대신 말로 알린다.
 
-const statusChoices: { kind: StatusKind; icon: IconSvgElement }[] = [
-  { kind: "open", icon: CheckmarkCircle02Icon },
-  { kind: "closed", icon: Moon02Icon },
-  { kind: "soldout", icon: Cancel01Icon },
-]
+const WEEK = 7 * 86_400_000
 
 export function OwnerToday() {
   const store = useOwnerStore()
-  const { status, posts, feedback, stamps } = useAppState()
+  const { status, posts, feedback, stamps, interest } = useAppState()
   const [text, setText] = useState("")
-  const current = todayStatus(status, store.id)
+  const now = Date.now()
+  const inThisWeek = (at: number) => at >= now - WEEK
+  const inLastWeek = (at: number) => at >= now - 2 * WEEK && at < now - WEEK
+
+  const mine = interest.filter((x) => x.storeId === store.id)
+  const myStamps = stamps.filter((x) => x.storeId === store.id)
+  const views = mine.filter((x) => x.kind === "view" && inThisWeek(x.at)).length
+  const maps = mine.filter((x) => x.kind === "map" && inThisWeek(x.at)).length
+  const visits = myStamps.filter((x) => inThisWeek(x.at)).length
+  const total = views + maps + visits
+  const lastTotal =
+    mine.filter((x) => inLastWeek(x.at)).length + myStamps.filter((x) => inLastWeek(x.at)).length
+  // 다른 가게에 먼저 들렀다가 이 가게에 온 경우
+  const viaOthers = myStamps.filter((m) => inThisWeek(m.at) && stamps.some((o) => o.storeId !== store.id && o.at < m.at)).length
+
   const myPosts = posts.filter((p) => p.storeId === store.id)
   const myFeedback = feedback.filter((f) => f.storeId === store.id)
-  const myStamps = stamps.filter((s) => s.storeId === store.id)
-  const weekAgo = Date.now() - 7 * 86_400_000
-  const thisWeek = myStamps.filter((s) => s.at >= weekAgo).length
+  const closedToday = todayStatus(status, store.id) === "closed"
+
+  const headline =
+    visits > 0
+      ? `이번 주에 학생이 ${visits}번 다녀갔어요`
+      : views > 0
+        ? `이번 주에 학생들이 가게를 ${views}번 살펴봤어요`
+        : "학생들이 가게를 살펴보면 여기에 쌓여요"
+
+  const steps = [
+    { label: "가게를 살펴봤어요", n: views },
+    { label: "길을 찾아봤어요", n: maps },
+    { label: "다녀갔어요", n: visits },
+  ]
 
   const post = (e: FormEvent) => {
     e.preventDefault()
@@ -104,67 +126,31 @@ export function OwnerToday() {
   return (
     <div className="space-y-8 px-5 pt-6">
       <section>
-        <SectionTitle>오늘 가게는요</SectionTitle>
-        <div className="grid grid-cols-3 gap-2">
-          {statusChoices.map(({ kind, icon }) => {
-            const on = current === kind
-            return (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setStatus(store.id, on ? null : kind)
-                  toast(on ? "표시를 지웠어요" : `학생들에게 "${statusLabel[kind]}"로 보여요`)
-                }}
-                className={cx(
-                  "flex min-h-24 flex-col items-center justify-center gap-2 rounded-3xl px-2 text-center text-[15px] leading-tight font-semibold transition-transform duration-150 active:scale-[0.96]",
-                  on ? "bg-ink text-white" : "bg-card text-ink2",
-                )}
-              >
-                <Icon icon={icon} size={26} />
-                {statusLabel[kind]}
-              </button>
-            )
-          })}
-        </div>
-        <p className="mt-2 text-[14px] text-ink2">누르면 학생 화면에 바로 보이고, 내일이면 저절로 지워져요.</p>
-      </section>
-
-      <section>
-        <SectionTitle>소식 한 줄 올리기</SectionTitle>
-        <form onSubmit={post}>
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={3}
-            maxLength={200}
-            placeholder="예) 오늘 김치 새로 담갔어요"
-            className={cx(fieldClass, "text-[18px]!")}
-          />
-          <Btn type="submit" tone="leaf" size="lg" className="mt-2 w-full" disabled={!text.trim()}>
-            올리기
-          </Btn>
-        </form>
-        {myPosts.length > 0 && (
-          <ul className="mt-4 space-y-2">
-            {myPosts.map((p) => (
-              <li key={p.id} className="flex items-start gap-3 rounded-2xl bg-card p-4">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[16px] leading-relaxed">{p.body}</p>
-                  <p className="mt-1 text-[13px] text-ink3">{dateTime.format(p.at)}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removePost(p.id)}
-                  className="shrink-0 rounded-full px-2 py-1 text-[14px] font-semibold text-seal"
-                >
-                  지우기
-                </button>
+        <SectionTitle aside="최근 7일">학생들의 관심</SectionTitle>
+        <Card>
+          <p className="text-[20px] leading-snug font-bold">{headline}</p>
+          {total > lastTotal && lastTotal > 0 && (
+            <p className="mt-1.5 text-[15px] font-semibold text-leaf">지난주보다 관심이 늘었어요</p>
+          )}
+          <ol className="mt-5 grid grid-cols-3 gap-2">
+            {steps.map((step) => (
+              <li key={step.label} className="rounded-2xl bg-wash px-2 py-4 text-center">
+                <p className={cx("text-[26px] leading-none font-bold tabular-nums", step.n === 0 && "text-ink3")}>
+                  {step.n === 0 ? "·" : step.n}
+                </p>
+                <p className="mt-2 text-[13px] leading-tight text-ink2">{step.label}</p>
               </li>
             ))}
-          </ul>
-        )}
+          </ol>
+          {viaOthers > 0 && (
+            <p className="mt-4 rounded-2xl bg-leaf-soft px-4 py-3 text-[15px] leading-snug font-semibold text-leaf-deep">
+              다른 가게에 들렀다가 온 학생이 {viaOthers}번 있었어요
+            </p>
+          )}
+        </Card>
+        <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink3">
+          우리 가게 기록만 보여요. 지금은 시험판이라 이 기기에 쌓인 기록만 셉니다.
+        </p>
       </section>
 
       <section>
@@ -179,22 +165,62 @@ export function OwnerToday() {
             ))}
           </ul>
         ) : (
-          <p className="rounded-3xl bg-card px-5 py-5 text-[16px] text-ink3">아직 받은 한마디가 없어요.</p>
+          <p className="rounded-3xl bg-card px-5 py-5 text-[16px] text-ink3">학생이 한마디를 남기면 여기에 보여요.</p>
         )}
       </section>
 
       <section>
-        <SectionTitle aside="이 기기에 쌓인 기록 기준">도장 찍고 간 학생</SectionTitle>
-        <div className="grid grid-cols-2 gap-2">
-          <Card>
-            <p className="text-[14px] text-ink2">최근 7일</p>
-            <p className="mt-1 text-[34px] leading-none font-bold tabular-nums">{thisWeek}</p>
-          </Card>
-          <Card>
-            <p className="text-[14px] text-ink2">지금까지</p>
-            <p className="mt-1 text-[34px] leading-none font-bold tabular-nums">{myStamps.length}</p>
-          </Card>
-        </div>
+        <SectionTitle aside="올리고 싶을 때만">소식 올리기</SectionTitle>
+        <form onSubmit={post}>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={2}
+            maxLength={200}
+            placeholder="예) 오늘 김치 새로 담갔어요"
+            className={cx(fieldClass, "text-[17px]!")}
+          />
+          <Btn type="submit" tone="leaf" className="mt-2 w-full" disabled={!text.trim()}>
+            올리기
+          </Btn>
+        </form>
+        {myPosts.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {myPosts.map((p) => (
+              <li key={p.id} className="flex items-start gap-3 rounded-2xl bg-card p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[16px] leading-relaxed">{p.body}</p>
+                  <p className="mt-1 text-[13px] text-ink3">{dateTime.format(p.at)}</p>
+                </div>
+                <button type="button" onClick={() => removePost(p.id)} className="shrink-0 rounded-full px-2 py-1 text-[14px] font-semibold text-seal">
+                  지우기
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* 영업 여부는 가게 정보의 영업시간과 쉬는 날을 따른다. 여기는 갑자기 쉬는 날에만 쓴다 */}
+      <section>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={closedToday}
+          onClick={() => {
+            setStatus(store.id, closedToday ? null : "closed")
+            toast(closedToday ? "임시 휴무를 풀었어요" : "오늘 임시 휴무로 알렸어요")
+          }}
+          className="flex w-full items-center gap-4 rounded-3xl bg-card p-5 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold">오늘 갑자기 쉬어요</span>
+            <span className="mt-0.5 block text-[14px] leading-snug text-ink3">평소에는 누르지 않아도 돼요. 내일이면 저절로 풀려요</span>
+          </span>
+          <span className={cx("flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors", closedToday ? "bg-ink" : "bg-line")}>
+            <span className={cx("size-6 rounded-full bg-white transition-transform", closedToday && "translate-x-6")} />
+          </span>
+        </button>
       </section>
     </div>
   )

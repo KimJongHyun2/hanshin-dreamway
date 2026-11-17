@@ -11,6 +11,7 @@ export type Stamp = { storeId: string; at: number }
 export type StatusKind = "open" | "closed" | "soldout"
 export type Post = { id: string; storeId?: string; at: number; body: string }
 export type Feedback = { id: string; storeId: string; at: number; body: string }
+export type Interest = { storeId: string; kind: "view" | "map"; at: number }
 export type FindingState = "hypothesis" | "confirmed" | "rejected"
 export type Finding = { id: string; storeId?: string; text: string; source: string; state: FindingState }
 export type StoreEdit = {
@@ -31,6 +32,8 @@ type State = {
   status: Record<string, { kind: StatusKind; day: string }>
   posts: Post[]
   feedback: Feedback[]
+  /** 학생이 가게 화면을 열거나 길을 찾아본 기록. 사장님 화면의 관심 숫자가 된다 */
+  interest: Interest[]
   /** 문제 정의 보드 */
   findings: Finding[]
 }
@@ -45,6 +48,7 @@ const SEED: State = {
   edits: {},
   status: {},
   feedback: [],
+  interest: [],
   posts: [
     {
       id: "seed-open",
@@ -178,6 +182,12 @@ export function addPost(body: string, storeId?: string) {
 
 export function removePost(id: string) {
   update((s) => ({ ...s, posts: s.posts.filter((p) => p.id !== id) }))
+}
+
+// ───────── 학생의 관심 기록 ─────────
+
+export function logInterest(storeId: string, kind: Interest["kind"]) {
+  update((s) => ({ ...s, interest: [...s.interest, { storeId, kind, at: Date.now() }] }))
 }
 
 // ───────── 학생이 사장님께만 남기는 한마디 ─────────

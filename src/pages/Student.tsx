@@ -4,6 +4,7 @@ import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-rou
 import { STORES, mapUrl, rotateForToday } from "@/data/stores"
 import {
   addFeedback,
+  logInterest,
   addStamp,
   findStoreByCode,
   firstStamps,
@@ -335,6 +336,15 @@ export function StudentStore() {
   const { stamps, status, posts } = useAppState()
   const [note, setNote] = useState("")
 
+  // 가게 화면을 연 것을 한 번 기록한다 (사장님 화면의 "살펴본 학생")
+  const seen = useRef<string | null>(null)
+  useEffect(() => {
+    if (store && seen.current !== store.id) {
+      seen.current = store.id
+      logInterest(store.id, "view")
+    }
+  }, [store])
+
   if (!store) {
     return (
       <div className="px-5 pt-16 text-center">
@@ -393,7 +403,7 @@ export function StudentStore() {
       )}
 
       <div className="mt-5 flex gap-2">
-        <a href={mapUrl(store)} target="_blank" rel="noreferrer" className={btn("ink", "lg", "flex-1")}>
+        <a href={mapUrl(store)} target="_blank" rel="noreferrer" onClick={() => logInterest(store.id, "map")} className={btn("ink", "lg", "flex-1")}>
           {store.address ? "길찾기" : "지도에서 찾기"}
         </a>
         {store.phone && (
