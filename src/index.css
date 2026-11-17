@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  /* 회색 바탕 위 흰 면, 검정 글씨, 강조색 하나 */
+  --color-paper: #f2f4f6;
+  --color-card: #ffffff;
+  --color-wash: #f2f4f6;
+  --color-line: #e5e8eb;
+  --color-ink: #191f28;
+  --color-ink2: #4e5968;
+  --color-ink3: #8b95a1;
+  --color-leaf: #0c9d5a;
+  --color-leaf-deep: #087a45;
+  --color-leaf-soft: #e6f6ee;
+  --color-seal: #f04452;
+  --color-seal-soft: #feecee;
+  --color-sun: #ffc342;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.25rem;
+
+  --shadow-card: 0 0 0 0 transparent;
+
+  --animate-stamp: stamp 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 0.28s ease-out both;
+
+  @keyframes stamp {
+    from {
+      opacity: 0;
+      scale: 1.9;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    margin: 0;
+    background: #e9ecef;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+    word-break: keep-all;
+    letter-spacing: -0.02em;
+  }
+  button,
+  a {
+    touch-action: manipulation;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,15 @@
+node_modules
+dist
+*.local
+.DS_Store
+
+# 비밀 값
+.env
+.env.*
+
+# 내부 기획 문서
+PRD.md
+plan.md
+
+# 인터뷰·설문 원본
+research/

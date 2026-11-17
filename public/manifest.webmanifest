@@ -1,0 +1,15 @@
+{
+  "name": "한신꿈길",
+  "short_name": "한신꿈길",
+  "description": "학교 옆, 우리 동네 좋은 가게를 만나는 길",
+  "lang": "ko",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
