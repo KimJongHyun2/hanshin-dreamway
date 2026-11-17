@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "sync": "node scripts/sync-web.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",

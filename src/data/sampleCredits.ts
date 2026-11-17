@@ -3,14 +3,6 @@
 
 export const SAMPLE_CREDITS = [
   {
-    "storeId": "janggeum",
-    "title": "Sundae-guk 1.jpg",
-    "author": "lazy fri13th",
-    "license": "CC BY 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
-    "source": "https://commons.wikimedia.org/wiki/File:Sundae-guk_1.jpg"
-  },
-  {
     "storeId": "terirose",
     "title": "Tomato cream sauce on pasta and chicken.jpg",
     "author": "Ginny from USA",
@@ -33,14 +25,6 @@ export const SAMPLE_CREDITS = [
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "source": "https://commons.wikimedia.org/wiki/File:Iksan_City_48_Korean_Style_Fried_chicken.jpg"
-  },
-  {
-    "storeId": "yangsan",
-    "title": "Buchimgae and makgeolli.jpg",
-    "author": "Korea.net / Korean Culture and Information Service (Jeon Han)",
-    "license": "CC BY-SA 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
-    "source": "https://commons.wikimedia.org/wiki/File:Buchimgae_and_makgeolli.jpg"
   },
   {
     "storeId": "jjimdak",

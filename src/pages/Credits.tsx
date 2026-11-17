@@ -13,7 +13,7 @@ export function Credits() {
       </button>
       <h1 className="mt-4 px-1 text-[26px] leading-tight font-bold">사진 출처</h1>
       <p className="mt-1.5 px-1 text-[15px] leading-relaxed text-ink2">
-        지금 보이는 음식 사진은 위키미디어 공용에서 가져온 예시입니다. 실제 매장의 음식이 아니며, 매장에서 찍은 사진으로 바꿀 예정입니다.
+        “예시”가 붙은 음식 사진은 위키미디어 공용에서 가져온 것입니다. 실제 매장의 음식이 아니며, 매장에서 찍은 사진으로 바꿀 예정입니다.
       </p>
       <ul className="mt-5 divide-y divide-line rounded-3xl bg-card px-5">
         {SAMPLE_CREDITS.map((c) => (

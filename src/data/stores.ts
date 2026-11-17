@@ -1,16 +1,25 @@
 // 매장의 기본 정보.
 //
 // 지금 실제 값인 것: 이름, 종류, 한 줄 소개 (프로그램 포스터와 교수님 웹에서 가져옴)
-// 아직 모르는 것: 주소, 전화, 영업시간, 메뉴와 가격, 사진, 도보 시간, 혜택
-// 사진은 예시입니다. 위키미디어 공용의 자유 이용 사진이고 실제 매장 음식이 아닙니다 (출처: sampleCredits.ts)
+// 양산골과 장금이네는 메뉴와 가격, 메뉴 사진도 교수님 웹에서 가져왔습니다 (fromWeb.ts). 양산골 메뉴 사진은 대부분 AI 참고 이미지입니다. 양산골은 이야기·주소·전화·쉬는 날까지 있습니다.
+// 아직 모르는 것: 나머지 네 곳의 메뉴와 연락처, 여섯 곳 모두의 영업시간·도보 시간·혜택
+// 나머지 네 곳의 사진은 예시입니다. 위키미디어 공용의 자유 이용 사진이고 실제 매장 음식이 아닙니다 (출처: sampleCredits.ts)
 //
 // 모르는 칸은 비워 둡니다. 추측으로 채우지 마세요.
 // 사장님 화면에서 고친 내용은 이 값 위에 덮어씌워집니다 (lib/state.ts).
 
+import { FROM_WEB } from "./fromWeb"
+
 export type MenuItem = {
+  /** 메뉴판의 묶음 이름 (식사류, 안주류 …) */
+  group?: string
   name: string
   /** 원 단위. 확인한 가격만 */
   price?: number
+  /** 메뉴 사진 경로 (public/ 아래) */
+  image?: string
+  /** 교수님 웹에 "AI 참고 이미지"로 표시된 사진 */
+  imageIsAi?: boolean
 }
 
 export type Store = {
@@ -27,6 +36,12 @@ export type Store = {
   /** 매장 QR에 들어가는 코드. 인쇄 전에 새 값으로 바꾸세요 */
   stampCode: string
 
+  /** 가게 이야기. 빈 줄로 문단을 나눕니다 */
+  story?: string
+  /** 이야기 위에 놓는 그림 (public/ 아래) */
+  storyImage?: string
+  /** 가게가 알려 준 소개 링크 (네이버 플레이스 등) */
+  link?: string
   address?: string
   phone?: string
   hours?: string
@@ -42,18 +57,16 @@ export type Store = {
   menusAreSample?: boolean
 }
 
-export const STORES: Store[] = [
+const BASE: Store[] = [
   {
     id: "janggeum",
-    photo: "images/sample/janggeum.jpg",
-    photoIsSample: true,
+    photo: "images/stores/janggeum.webp",
     name: "장금이네",
     category: "순대국",
     tagline: "따뜻한 한 끼가 생각나는 날",
     emoji: "🍲",
     stampCode: "JG41",
-    menus: [{ name: "순대국" }],
-    menusAreSample: true,
+    menus: [],
   },
   {
     id: "terirose",
@@ -93,11 +106,10 @@ export const STORES: Store[] = [
   },
   {
     id: "yangsan",
-    photo: "images/sample/yangsan.jpg",
-    photoIsSample: true,
+    photo: "images/stores/yangsan.webp",
     name: "양산골",
     category: "주점",
-    tagline: "학교 가까이에서 만나는 동네 가게",
+    tagline: "청춘이 머물다 가고, 추억이 다시 찾아오는 곳",
     emoji: "🍶",
     stampCode: "YG19",
     menus: [],
@@ -114,6 +126,8 @@ export const STORES: Store[] = [
     menus: [],
   },
 ]
+
+export const STORES: Store[] = BASE.map((s) => ({ ...s, ...FROM_WEB[s.id] }))
 
 // 순서는 날마다 한 칸씩 돌아갑니다. 어느 매장도 늘 첫 번째거나 마지막이 아니게 하려는 것입니다.
 export function rotateForToday<T>(list: T[], now = new Date()): T[] {

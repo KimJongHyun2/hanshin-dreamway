@@ -245,15 +245,15 @@ export function OwnerInfo() {
     Object.fromEntries(fields.map((f) => [f.key, store[f.key] ?? ""])) as Record<FieldKey, string>,
   )
   // 예시 메뉴는 불러오지 않는다. 사장님이 직접 적은 것만 남긴다.
-  const [menus, setMenus] = useState<{ name: string; price: string }[]>(() =>
-    store.menusAreSample ? [] : store.menus.map((m) => ({ name: m.name, price: m.price?.toString() ?? "" })),
+  const [menus, setMenus] = useState<(Omit<MenuItem, "price"> & { price: string })[]>(() =>
+    store.menusAreSample ? [] : store.menus.map((m) => ({ ...m, price: m.price?.toString() ?? "" })),
   )
 
   const save = (e: FormEvent) => {
     e.preventDefault()
     const cleaned: MenuItem[] = menus
       .filter((m) => m.name.trim())
-      .map((m) => ({ name: m.name.trim(), ...(m.price.trim() ? { price: Number(m.price.replace(/\D/g, "")) } : {}) }))
+      .map(({ price, ...rest }) => ({ ...rest, name: rest.name.trim(), ...(price.trim() ? { price: Number(price.replace(/\D/g, "")) } : {}) }))
     saveStoreEdit(store.id, { ...form, ...(cleaned.length > 0 ? { menus: cleaned } : {}) })
     toast("저장했어요. 학생 화면에 바로 보여요")
   }
