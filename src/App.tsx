@@ -6,6 +6,7 @@ import { StudentCourses } from "@/pages/Courses"
 import { Credits } from "@/pages/Credits"
 import { Gate } from "@/pages/Gate"
 import { OwnerInfo, OwnerLayout, OwnerPick, OwnerQr, OwnerToday } from "@/pages/Owner"
+import { StudentKuo } from "@/pages/Kuo"
 import { StampStory } from "@/pages/Stamp"
 import { StudentBook, StudentHome, StudentLayout, StudentNews, StudentStore, StudentTrail } from "@/pages/Student"
 import { Toasts } from "@/ui"
@@ -30,6 +31,7 @@ export function App() {
           <Route path="store/:id" element={<StudentStore />} />
           <Route path="book" element={<StudentBook />} />
           <Route path="news" element={<StudentNews />} />
+          <Route path="kuo" element={<StudentKuo />} />
         </Route>
         <Route path="stamp/:id" element={<StampStory />} />
         <Route path="credits" element={<Credits />} />

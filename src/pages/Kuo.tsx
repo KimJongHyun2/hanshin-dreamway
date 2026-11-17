@@ -1,0 +1,300 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { HangerIcon, RiceBowl01Icon } from "@hugeicons/core-free-icons"
+
+import type { KuoStage } from "@/kuo3d"
+import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAppState, useStores, wearKuo } from "@/lib/state"
+import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
+
+// ───────── 쿠오 키우기 ─────────
+// 도장을 받을 때마다 그 가게의 먹이가 하나 생기고, 먹이를 주면 쿠오가 자란다.
+// 처음에는 맨몸이고, 꿈길에 가입하면 선물로 과잠을 받는다. 나머지 꾸미기는 다녀온 가게 수에 따라 열린다.
+//
+// 아래 숫자, 단계 이름, 꾸미기 종류는 화면을 보려고 넣은 임시 값입니다. 정해지면 여기만 바꾸면 됩니다.
+// 쿠오 모형은 kuo3d.ts 에 있습니다.
+
+/** at = 그 단계가 되는 먹이 수 (누적) */
+const LEVELS = [
+  { at: 0, name: "아기 쿠오" },
+  { at: 1, name: "새내기 쿠오" },
+  { at: 3, name: "씩씩한 쿠오" },
+  { at: 6, name: "의젓한 쿠오" },
+  { at: 10, name: "꿈길 대장 쿠오" },
+]
+
+/** need = 다녀온 가게 수, "join"이면 가입 선물. slot이 같은 것은 하나만 쓸 수 있다 */
+const ITEMS = [
+  { id: "jacket", slot: "body", name: "과잠", emoji: "🧥", need: "join" },
+  { id: "cap", slot: "head", name: "모자", emoji: "🧢", need: 1 },
+  { id: "scarf", slot: "body", name: "목도리", emoji: "🧣", need: 3 },
+  { id: "crown", slot: "head", name: "왕관", emoji: "👑", need: 6 },
+] as const
+
+function levelOf(fedCount: number) {
+  let i = 0
+  while (i + 1 < LEVELS.length && fedCount >= LEVELS[i + 1].at) i++
+  const next = LEVELS[i + 1]
+  const percent = next ? ((fedCount - LEVELS[i].at) / (next.at - LEVELS[i].at)) * 100 : 100
+  return { level: i + 1, name: LEVELS[i].name, next, percent }
+}
+
+export function StudentKuo() {
+  const stores = useStores()
+  const { stamps, kuo, member } = useAppState()
+  const [nick, setNick] = useState("")
+  const [panel, setPanel] = useState<"feed" | "wear">("feed")
+
+  const box = useRef<HTMLDivElement>(null)
+  const stage = useRef<KuoStage | null>(null)
+  const [no3d, setNo3d] = useState(false)
+  // 미리보기: 주소 끝에 ?try=cap,jacket 을 붙이면 아직 안 열린 꾸미기도 입혀 볼 수 있다.
+  // ?yaw=1.57 처럼 각도(라디안)를 주면 그 방향으로 세워 둔다 (옆·뒤 모습 확인용).
+  // ?clay 를 붙이면 색과 무늬 없이 형태만 보여 준다
+  const [params, setParams] = useSearchParams()
+  // A temporary sandbox, not an account role: never write test actions to storage.
+  const adminTest = params.get("admin") === "1"
+  const [testFed, setTestFed] = useState<typeof kuo.fed>([])
+  const [testWear, setTestWear] = useState<typeof kuo.wear>({ body: "jacket" })
+  const activeKuo = adminTest ? { fed: testFed, wear: testWear } : kuo
+  const toggleAdminTest = () => {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous)
+      if (adminTest) next.delete("admin")
+      else next.set("admin", "1")
+      next.delete("try")
+      return next
+    })
+  }
+  const tryOn = params.get("try")
+  const wear = useMemo(() => {
+    if (adminTest) return testWear
+    if (!tryOn) return kuo.wear
+    const picked: { head?: string; body?: string } = {}
+    for (const id of tryOn.split(",")) {
+      const item = ITEMS.find((i) => i.id === id)
+      if (item) picked[item.slot] = item.id
+    }
+    return picked
+  }, [adminTest, testWear, tryOn, kuo.wear])
+
+  // 3D는 이 화면에 들어올 때만 불러온다
+  useEffect(() => {
+    let gone = false
+    import("@/kuo3d")
+      .then(({ mountKuo }) => {
+        if (gone || !box.current) return
+        const yaw = Number(params.get("yaw"))
+        stage.current = mountKuo(box.current, params.has("yaw") && Number.isFinite(yaw) ? yaw : undefined, params.has("clay"))
+        if (!stage.current) setNo3d(true)
+        else stage.current.setWear(wear)
+      })
+      .catch(() => setNo3d(true))
+    return () => {
+      gone = true
+      stage.current?.dispose()
+      stage.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    stage.current?.setWear(wear)
+  }, [wear])
+
+  const foods = kuoFoods(stamps, kuo.fed)
+  const foodCount = [...foods.values()].reduce((a, b) => a + b, 0)
+  const visited = firstStamps(stamps).size
+  const { level, name, next, percent } = levelOf(activeKuo.fed.length)
+  const pantry = adminTest ? stores : stores.filter((s) => (foods.get(s.id) ?? 0) > 0)
+  const isOpen = (item: (typeof ITEMS)[number]) => adminTest || (item.need === "join" ? member != null : visited >= item.need)
+  const opened = ITEMS.filter(isOpen).length
+
+  const join = (e: FormEvent) => {
+    e.preventDefault()
+    if (!nick.trim()) return
+    joinDreamway(nick.trim())
+    stage.current?.cheer()
+    toast("가입 선물로 과잠을 받았어요")
+  }
+  const lastFed = stores.find((s) => s.id === activeKuo.fed[activeKuo.fed.length - 1]?.storeId)
+
+  const feed = (storeId: string, food: string) => {
+    if (adminTest) setTestFed((previous) => [...previous, { storeId, at: Date.now() }])
+    else feedKuo(storeId)
+    stage.current?.cheer()
+    const after = levelOf(activeKuo.fed.length + 1)
+    toast(after.level > level ? `레벨 ${after.level} ${after.name}가 됐어요` : `쿠오가 ${food}을(를) 먹었어요`)
+  }
+
+  return (
+    <div className="px-5 pt-3">
+      {(import.meta.env.DEV || adminTest) && (
+        <div className="mb-3 rounded-2xl border border-[#cbbbe9] bg-[#f5f0ff] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[14px] font-bold text-[#5b3fa6]">{adminTest ? "관리자 테스트 모드 · ON" : "쿠오 테스트"}</p>
+            <Btn tone="line" size="sm" onClick={toggleAdminTest}>{adminTest ? "테스트 종료" : "전체 잠금 해제"}</Btn>
+          </div>
+          {adminTest && (
+            <>
+              <p className="mt-2 text-[12px] text-ink2">모든 꾸미기와 먹이 무제한 · 테스트 기록은 저장되지 않아요.</p>
+              <button type="button" className="mt-2 text-[12px] font-semibold text-[#5b3fa6] underline" onClick={() => { setTestFed([]); setTestWear({ body: "jacket" }) }}>테스트 초기화</button>
+            </>
+          )}
+        </div>
+      )}
+      <div className="overflow-hidden rounded-3xl bg-gradient-to-b from-[#efe9fd] to-[#e2d8fa]">
+        <div className="flex items-center justify-between px-5 pt-5 text-[13px] font-semibold text-[#5b3fa6]">
+          <span>{adminTest ? "먹이 무제한" : `먹이 ${foodCount}개`}</span>
+          <span>다녀온 가게 {visited}곳</span>
+        </div>
+
+        <div ref={box} className="relative h-[340px] w-full">
+          {no3d && (
+            <div className="absolute inset-0 grid place-items-center">
+              <div className="grid size-40 place-items-center rounded-full bg-card text-[30px] font-bold text-[#5b3fa6]">쿠오</div>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 pb-5 text-center">
+          <p className="text-[24px] font-bold">{member ? `${member.nick}의 쿠오` : "쿠오"}</p>
+          <p className="mt-0.5 text-[12px] text-ink3">끌어서 돌려 볼 수 있어요</p>
+        </div>
+      </div>
+
+      {/* 가입하면 과잠을 선물로 받는다 */}
+      {!member && !adminTest && (
+        <form onSubmit={join} className="mt-3 rounded-3xl bg-[#4b2e91] p-5 text-white">
+          <p className="text-[18px] font-bold">꿈길에 가입하면 과잠을 드려요</p>
+          <p className="mt-1 text-[14px] text-white/75">별명만 정하면 끝이에요. 쿠오가 바로 과잠을 입어요.</p>
+          <div className="mt-4 flex gap-2">
+            <input
+              value={nick}
+              onChange={(e) => setNick(e.target.value)}
+              maxLength={10}
+              autoComplete="off"
+              aria-label="별명"
+              placeholder="별명"
+              className={cx(fieldClass, "min-w-0 flex-1 text-ink")}
+            />
+            <Btn type="submit" tone="line" disabled={!nick.trim()}>
+              가입하기
+            </Btn>
+          </div>
+        </form>
+      )}
+
+      {/* 레벨 */}
+      <div className="mt-3 flex items-center gap-4 rounded-3xl bg-card p-4">
+        {lastFed ? (
+          <Thumb store={lastFed} className="size-14 shrink-0 rounded-2xl" size={20} />
+        ) : (
+          <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-wash text-ink3">
+            <Icon icon={RiceBowl01Icon} size={26} />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="truncate text-[15px] font-bold">
+              레벨 {level} {name}
+            </p>
+            <p className="shrink-0 text-[15px] font-bold tabular-nums">{Math.round(percent)}%</p>
+          </div>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-wash">
+            <div className="h-full rounded-full bg-[#7c5cd6] transition-[width] duration-500" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-1.5 text-[12px] text-ink3">
+            {next ? `먹이 ${next.at - activeKuo.fed.length}개를 더 주면 레벨 ${level + 1}` : "다 자랐어요"}
+          </p>
+        </div>
+      </div>
+
+      {/* 밥 주기 / 꾸미기 */}
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {(
+          [
+            { id: "feed", icon: RiceBowl01Icon, title: "밥 주기", sub: adminTest ? "무제한" : `${foodCount}개 보유` },
+            { id: "wear", icon: HangerIcon, title: "꾸미기", sub: `${opened} / ${ITEMS.length}개 열림` },
+          ] as const
+        ).map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            aria-pressed={panel === b.id}
+            onClick={() => setPanel(b.id)}
+            className={cx(
+              "flex flex-col items-center rounded-3xl bg-card py-4 transition-opacity active:opacity-70",
+              panel === b.id && "ring-2 ring-[#7c5cd6] ring-inset",
+            )}
+          >
+            <Icon icon={b.icon} size={30} className="text-[#5b3fa6]" />
+            <span className="mt-1.5 text-[16px] font-bold">{b.title}</span>
+            <span className="text-[12px] text-ink3">{b.sub}</span>
+          </button>
+        ))}
+      </div>
+
+      {panel === "feed" ? (
+        <section className="mt-6">
+          <SectionTitle aside={adminTest ? "모든 먹이 무제한" : "도장 하나에 먹이 하나"}>먹이</SectionTitle>
+          {pantry.length > 0 ? (
+            <ul className="divide-y divide-line rounded-3xl bg-card px-5">
+              {pantry.map((s) => (
+                <li key={s.id} className="flex items-center gap-3 py-3.5">
+                  <Thumb store={s} className="size-12 shrink-0 rounded-xl" size={18} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[16px] font-bold">{s.category}</p>
+                    <p className="truncate text-[13px] text-ink3">
+                      {s.name} · {adminTest ? "무제한" : `${foods.get(s.id)}개`}
+                    </p>
+                  </div>
+                  <Btn tone="ink" size="sm" onClick={() => feed(s.id, s.category)}>
+                    주기
+                  </Btn>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="rounded-3xl bg-card p-5">
+              <p className="text-[15px] text-ink2">지금은 먹이가 없어요. 가게에 들러 도장을 받으면 그 가게 음식이 먹이로 생겨요.</p>
+              <Link to="/s/trail" className="mt-3 inline-block text-[15px] font-semibold text-leaf-deep">
+                꿈길 보러 가기
+              </Link>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="mt-6">
+          <SectionTitle aside={adminTest ? "전체 잠금 해제" : `다녀온 가게 ${visited}곳`}>꾸미기</SectionTitle>
+          <ul className="grid grid-cols-4 gap-2">
+            {ITEMS.map((item) => {
+              const open = isOpen(item)
+              const on = wear[item.slot] === item.id
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    disabled={!open}
+                    aria-pressed={on}
+                    onClick={() => {
+                      if (adminTest) setTestWear((previous) => ({ ...previous, [item.slot]: on ? undefined : item.id }))
+                      else wearKuo(item.slot, on ? null : item.id)
+                    }}
+                    className={cx(
+                      "flex w-full flex-col items-center rounded-2xl bg-card px-1 py-3.5 transition-opacity active:opacity-70",
+                      on && "ring-2 ring-[#7c5cd6] ring-inset",
+                    )}
+                  >
+                    <span className={cx("text-[30px] leading-none", !open && "opacity-25 grayscale")}>{item.emoji}</span>
+                    <span className="mt-2 text-[13px] font-bold">{item.name}</span>
+                    <span className="text-[11px] text-ink3">{open ? (on ? "쓰는 중" : "쓰기") : item.need === "join" ? "가입 선물" : `${item.need}곳 가면`}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
