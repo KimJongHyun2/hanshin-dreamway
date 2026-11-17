@@ -36,6 +36,10 @@ type State = {
   interest: Interest[]
   /** 문제 정의 보드 */
   findings: Finding[]
+  /** 꿈길에 가입한 사람. 서버가 없어 이 기기에만 남는다 */
+  member: { nick: string; at: number } | null
+  /** 쿠오 키우기. fed = 먹이를 준 기록, wear = 지금 쓰고 있는 꾸미기 (머리 하나, 몸 하나) */
+  kuo: { fed: { storeId: string; at: number }[]; wear: { head?: string; body?: string } }
 }
 
 const KEY = "dreamway:v2"
@@ -53,17 +57,20 @@ const SEED: State = {
     {
       id: "seed-open",
       at: seedTime,
-      body: "한신꿈길을 만들고 있어요. 영업시간과 메뉴는 매장을 직접 찾아가 확인한 뒤에 채웁니다.",
+      body: "한신꿈길을 만들고 있어요. 양산골과 장금이네 메뉴판을 먼저 올렸어요. 나머지 가게도 확인되는 대로 채웁니다.",
     },
   ],
   findings: [],
+  member: null,
+  kuo: { fed: [], wear: {} },
 }
 
 function read(): State {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return SEED
-    return { ...SEED, ...(JSON.parse(raw) as Partial<State>) }
+    const saved = JSON.parse(raw) as Partial<State>
+    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: saved.kuo?.wear ?? {} } }
   } catch {
     return SEED
   }
@@ -158,6 +165,33 @@ export function firstStamps(stamps: Stamp[]): Map<string, Stamp> {
   const map = new Map<string, Stamp>()
   for (const s of [...stamps].sort((a, b) => a.at - b.at)) if (!map.has(s.storeId)) map.set(s.storeId, s)
   return map
+}
+
+// ───────── 가입 ─────────
+
+/** 가입 선물로 과잠을 받아 바로 입는다. */
+export function joinDreamway(nick: string) {
+  if (state.member) return
+  update((s) => ({ ...s, member: { nick, at: Date.now() }, kuo: { ...s.kuo, wear: { ...s.kuo.wear, body: "jacket" } } }))
+}
+
+// ───────── 쿠오 키우기 ─────────
+
+/** 가게별로 남은 먹이 수. 도장 하나가 먹이 하나다. */
+export function kuoFoods(stamps: Stamp[], fed: State["kuo"]["fed"]): Map<string, number> {
+  const left = new Map<string, number>()
+  for (const s of stamps) left.set(s.storeId, (left.get(s.storeId) ?? 0) + 1)
+  for (const f of fed) left.set(f.storeId, (left.get(f.storeId) ?? 0) - 1)
+  return left
+}
+
+export function feedKuo(storeId: string) {
+  if ((kuoFoods(state.stamps, state.kuo.fed).get(storeId) ?? 0) <= 0) return
+  update((s) => ({ ...s, kuo: { ...s.kuo, fed: [...s.kuo.fed, { storeId, at: Date.now() }] } }))
+}
+
+export function wearKuo(slot: "head" | "body", itemId: string | null) {
+  update((s) => ({ ...s, kuo: { ...s.kuo, wear: { ...s.kuo.wear, [slot]: itemId ?? undefined } } }))
 }
 
 // ───────── 사장님이 쓰는 것 ─────────

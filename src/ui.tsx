@@ -90,17 +90,21 @@ export function Thumb({
   className,
   size = 30,
   tag,
+  steam,
 }: {
   store: Store
   className?: string
   size?: number
+  /** 김이 오르고 사진이 천천히 움직이게 한다. 큰 사진에만 쓴다 */
+  steam?: boolean
   /** 예시 사진일 때 "예시" 표시를 보일지. 작은 그림에서는 끈다 */
   tag?: boolean
 }) {
   if (store.photo) {
     return (
       <div className={cx("relative overflow-hidden bg-wash", className)}>
-        <img src={store.photo} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
+        <img src={store.photo} alt="" loading="lazy" draggable={false} className={cx("size-full object-cover", steam && "animate-drift")} />
+        {steam && <Steam />}
         {tag && store.photoIsSample && (
           <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-semibold text-white">
             예시 사진
@@ -117,6 +121,17 @@ export function Thumb({
       style={{ backgroundColor: bg, color: fg, fontSize: size, lineHeight: 1 }}
     >
       {store.name.replace(/\s/g, "").charAt(0)}
+    </div>
+  )
+}
+
+/** 음식 사진 위로 오르는 김. 부모에 relative와 overflow-hidden이 있어야 한다. */
+export function Steam() {
+  return (
+    <div aria-hidden className="steam">
+      <i />
+      <i />
+      <i />
     </div>
   )
 }

@@ -1,26 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-router-dom"
+import { Link, Outlet, useNavigate, useParams } from "react-router-dom"
 
-import { STORES, mapUrl, rotateForToday } from "@/data/stores"
+import { STORES, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
 import {
   addFeedback,
   logInterest,
-  addStamp,
   findStoreByCode,
   firstStamps,
+  kuoFoods,
   todayStatus,
   useAppState,
   useStore,
   useStores,
 } from "@/lib/state"
-import { ArrowLeft01Icon, MapsIcon, Flag01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { pickForWeather, useWeather } from "@/lib/weather"
+import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 
-import { Btn, Card, Carousel, Chevron, Icon, Seal, SectionTitle, Shell, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
+import { Btn, Card, Carousel, Chevron, Icon, Seal, SectionTitle, Shell, Steam, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
 
 const tabs = [
   { to: "/s", label: "홈", icon: Home01Icon, end: true },
   { to: "/s/trail", label: "꿈길", icon: Route01Icon },
   { to: "/s/courses", label: "코스", icon: MapsIcon },
+  { to: "/s/kuo", label: "쿠오", icon: MonsterIcon },
   { to: "/s/book", label: "수첩", icon: StampIcon },
   { to: "/s/news", label: "소식", icon: Notification01Icon },
 ]
@@ -33,20 +35,15 @@ export function StudentLayout() {
   )
 }
 
-function claim(storeId: string, name: string) {
-  const result = addStamp(storeId)
-  if (result === "already-today") toast(`${name} 도장은 오늘 이미 찍었어요`)
-  else if (result === "completed") toast("꿈길 완주! 여섯 곳을 모두 다녀왔어요")
-  else toast(`${name} 도장을 찍었어요`)
-  return result
-}
-
 // ───────── 홈: 앱의 첫 화면. 이벤트와 가게, 소식으로 가는 입구 ─────────
 
 export function StudentHome() {
   const stores = useStores()
-  const { stamps, status, posts } = useAppState()
+  const { stamps, status, posts, kuo } = useAppState()
   const got = firstStamps(stamps)
+  const weather = useWeather()
+  const weatherPick = weather && pickForWeather(weather, stores)
+  const foodCount = [...kuoFoods(stamps, kuo.fed).values()].reduce((a, b) => a + b, 0)
   const ordered = useMemo(() => rotateForToday(stores), [stores])
   // 오늘의 가게는 날마다 한 곳씩 돌아가며 소개한다
   const pick = ordered[0]
@@ -83,11 +80,52 @@ export function StudentHome() {
         </Link>
       </div>
 
+      {/* 쿠오 */}
+      <div className="mt-3 px-5">
+        <Link to="/s/kuo" className="flex items-center gap-3 rounded-3xl bg-card p-5 transition-opacity active:opacity-70">
+          <div className="min-w-0 flex-1">
+            <p className="text-[17px] font-bold">쿠오 키우기</p>
+            <p className="mt-0.5 text-[14px] text-ink2">
+              {foodCount > 0 ? `줄 수 있는 먹이가 ${foodCount}개 있어요` : "도장을 받으면 쿠오 먹이가 생겨요"}
+            </p>
+          </div>
+          <Chevron />
+        </Link>
+      </div>
+
+      {/* 지금 날씨에 맞는 메뉴. 날씨를 못 받았거나 맞는 메뉴가 없으면 안 나온다 */}
+      {weatherPick && (
+        <section className="mt-8 px-5">
+          <SectionTitle aside={`지금 오산 ${Math.round(weatherPick.temp)}°`}>{weatherPick.label}엔</SectionTitle>
+          <Link
+            to={`/s/store/${weatherPick.store.id}`}
+            className="flex items-center gap-4 rounded-3xl bg-card p-4 transition-opacity active:opacity-70"
+          >
+            {weatherPick.menu.image ? (
+              <div className="relative size-20 shrink-0 overflow-hidden rounded-2xl bg-wash">
+                <img src={weatherPick.menu.image} alt="" className="size-full object-cover" />
+                <Steam />
+              </div>
+            ) : (
+              <Thumb store={weatherPick.store} className="size-20 shrink-0 rounded-2xl" size={24} />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[19px] font-bold">{weatherPick.menu.name}</p>
+              <p className="mt-0.5 truncate text-[14px] text-ink2">
+                {weatherPick.store.name}
+                {weatherPick.menu.price != null && ` · ${weatherPick.menu.price.toLocaleString("ko-KR")}원`}
+              </p>
+            </div>
+            <Chevron />
+          </Link>
+        </section>
+      )}
+
       {/* 오늘의 가게 */}
       <section className="mt-8 px-5">
         <SectionTitle aside="날마다 바뀌어요">오늘의 가게</SectionTitle>
         <Link to={`/s/store/${pick.id}`} className="block overflow-hidden rounded-3xl bg-card transition-opacity active:opacity-70">
-          <Thumb store={pick} className="h-44 w-full" size={44} tag />
+          <Thumb store={pick} className="h-44 w-full" size={44} tag steam />
           <div className="flex items-center gap-3 p-5">
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-ink3">{pick.category}</p>
@@ -375,7 +413,7 @@ export function StudentStore() {
       </button>
 
       <div className="relative mt-2">
-        <Thumb store={store} className="h-52 w-full rounded-3xl" size={52} tag />
+        <Thumb store={store} className="h-52 w-full rounded-3xl" size={52} tag steam />
         {stamp && (
           <div className="absolute right-3 -bottom-5 rounded-full bg-paper p-1">
             <Seal at={stamp.at} size={60} />
@@ -413,8 +451,11 @@ export function StudentStore() {
         )}
       </div>
 
+      {store.story && <Story text={store.story} image={store.storyImage} />}
+
       <Card className="mt-6 divide-y divide-line py-1!">
-        <Row label="영업시간" value={store.hours && `${store.hours}${store.closedOn ? ` · ${store.closedOn} 휴무` : ""}`} />
+        <Row label="영업시간" value={store.hours} />
+        {store.closedOn && <Row label="쉬는 날" value={store.closedOn} />}
         <Row label="위치" value={store.address} />
         <Row label="전화" value={store.phone} />
         {store.walkMinutes != null && <Row label="걸어서" value={`정문에서 ${store.walkMinutes}분`} />}
@@ -430,16 +471,7 @@ export function StudentStore() {
       <section className="mt-8">
         <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
         {store.menus.length > 0 ? (
-          <Card className="divide-y divide-line py-1!">
-            {store.menus.map((m) => (
-              <div key={m.name} className="flex items-baseline justify-between gap-4 py-3.5">
-                <span className="text-[16px] font-semibold">{m.name}</span>
-                <span className="shrink-0 text-[15px] tabular-nums">
-                  {m.price != null ? `${m.price.toLocaleString("ko-KR")}원` : <span className="text-ink3">가격 확인 중</span>}
-                </span>
-              </div>
-            ))}
-          </Card>
+          <Menu key={store.id} menus={store.menus} />
         ) : (
           <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">메뉴는 매장에 다녀온 뒤에 올릴게요</p>
         )}
@@ -474,6 +506,77 @@ export function StudentStore() {
   )
 }
 
+// 가게 이야기. 길면 첫 문단만 보이고 눌러서 펼친다.
+function Story({ text, image }: { text: string; image?: string }) {
+  const [open, setOpen] = useState(false)
+  const paragraphs = text.split(/\n\s*\n/)
+  const long = paragraphs.length > 2
+  const shown = open || !long ? paragraphs : paragraphs.slice(0, 2)
+  return (
+    <section className="mt-8">
+      <SectionTitle>가게 이야기</SectionTitle>
+      <Card className={cx(image && "overflow-hidden")}>
+        {image && <img src={image} alt="" loading="lazy" className="-mx-5 -mt-5 mb-5 block w-[calc(100%+2.5rem)] max-w-none" />}
+        <div className="space-y-4 text-[16px] leading-relaxed whitespace-pre-line">
+          {shown.map((p, i) => (
+            <p key={i} className={cx(i === 0 && "font-semibold")}>
+              {p}
+            </p>
+          ))}
+        </div>
+        {long && (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-4 text-[15px] font-semibold text-leaf-deep">
+            {open ? "접기" : "이야기 더 보기"}
+          </button>
+        )}
+      </Card>
+    </section>
+  )
+}
+
+// 메뉴판. 묶음(식사류, 안주류 …)이 있으면 묶음별로 나누고, 많으면 앞의 두 묶음만 먼저 보인다.
+function Menu({ menus }: { menus: MenuItem[] }) {
+  const [open, setOpen] = useState(false)
+  const groups: { title?: string; items: MenuItem[] }[] = []
+  for (const m of menus) {
+    const last = groups[groups.length - 1]
+    if (last && last.title === m.group) last.items.push(m)
+    else groups.push({ title: m.group, items: [m] })
+  }
+  const long = groups.length > 2 && menus.length > 12
+  const shown = open || !long ? groups : groups.slice(0, 2)
+  return (
+    <>
+      <div className="space-y-3">
+        {shown.map((g, gi) => (
+          <Card key={gi} className="py-1!">
+            {g.title && <p className="pt-4 pb-1 text-[13px] font-semibold text-ink3">{g.title}</p>}
+            <div className="divide-y divide-line">
+              {g.items.map((m, i) => (
+                <div key={i} className="flex items-center justify-between gap-3 py-3">
+                  {m.image && <img src={m.image} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl bg-wash object-cover" />}
+                  <span className="min-w-0 flex-1 text-[16px] font-semibold">{m.name}</span>
+                  <span className="shrink-0 text-[15px] tabular-nums">
+                    {m.price != null ? `${m.price.toLocaleString("ko-KR")}원` : <span className="text-ink3">가격 확인 중</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        ))}
+      </div>
+      {long && (
+        <Btn tone="soft" className="mt-3 w-full" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "메뉴 접기" : `메뉴 ${menus.length}개 모두 보기`}
+        </Btn>
+      )}
+      {menus.some((m) => m.imageIsAi) && (
+        <p className="mt-3 px-1 text-[13px] text-ink3">메뉴 사진은 대부분 AI로 만든 참고 이미지예요. 실제 음식과 다를 수 있어요.</p>
+      )}
+    </>
+  )
+}
+
 function Row({ label, value }: { label: string; value?: string }) {
   return (
     <div className="flex gap-4 py-3.5 text-[15px]">
@@ -490,15 +593,15 @@ export function StudentBook() {
   const { stamps } = useAppState()
   const got = firstStamps(stamps)
   const [code, setCode] = useState("")
-  const [fresh, setFresh] = useState<string | null>(null)
+  const navigate = useNavigate()
   const done = got.size === STORES.length
 
+  // 코드를 넣어도 QR을 찍은 것과 같은 길로 간다 (가게 이야기 → 도장)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const store = findStoreByCode(code)
     if (!store) return toast("코드를 다시 확인해 주세요")
-    if (claim(store.id, store.name) !== "already-today") setFresh(store.id)
-    setCode("")
+    navigate(`/stamp/${store.id}?code=${store.stampCode}`)
   }
 
   return (
@@ -516,7 +619,7 @@ export function StudentBook() {
             return (
               <li key={store.id}>
                 <Link to={`/s/store/${store.id}`} className="flex flex-col items-center gap-2 rounded-2xl">
-                  <Seal name={store.name} at={stamp?.at} index={i + 1} size={72} animate={fresh === store.id} />
+                  <Seal name={store.name} at={stamp?.at} index={i + 1} size={72} />
                   <span className={cx("text-center text-[13px] font-semibold", stamp ? "text-ink" : "text-ink3")}>
                     {store.name}
                     <span className="sr-only">{stamp ? " 도장 찍음" : " 아직"}</span>
@@ -531,7 +634,7 @@ export function StudentBook() {
       <section className="mt-8">
         <SectionTitle>도장 찍기</SectionTitle>
         <p className="text-[15px] leading-relaxed text-ink2">
-          가게에 놓인 QR을 폰 카메라로 찍으면 바로 찍혀요. 안 되면 QR 아래 코드를 넣어 주세요.
+          가게에 놓인 QR을 폰 카메라로 찍으면 가게 이야기가 나오고, 끝까지 읽으면 도장이 찍혀요. 안 되면 QR 아래 코드를 넣어 주세요.
         </p>
         <form onSubmit={submit} className="mt-3 flex gap-2">
           <input
@@ -555,26 +658,6 @@ export function StudentBook() {
       </section>
     </div>
   )
-}
-
-// 매장 QR이 여는 주소: #/stamp/<매장 id>?code=<코드>
-export function StampLanding() {
-  const { id } = useParams()
-  const [params] = useSearchParams()
-  const navigate = useNavigate()
-  const handled = useRef(false)
-
-  useEffect(() => {
-    if (handled.current) return
-    handled.current = true
-    const store = STORES.find((s) => s.id === id)
-    const code = (params.get("code") ?? "").trim().toUpperCase()
-    if (store && code === store.stampCode) claim(store.id, store.name)
-    else toast("이 QR로는 도장을 찍을 수 없어요")
-    navigate("/s/book", { replace: true })
-  }, [id, params, navigate])
-
-  return null
 }
 
 // ───────── 소식 ─────────

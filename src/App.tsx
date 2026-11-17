@@ -6,7 +6,8 @@ import { StudentCourses } from "@/pages/Courses"
 import { Credits } from "@/pages/Credits"
 import { Gate } from "@/pages/Gate"
 import { OwnerInfo, OwnerLayout, OwnerPick, OwnerQr, OwnerToday } from "@/pages/Owner"
-import { StampLanding, StudentBook, StudentHome, StudentLayout, StudentNews, StudentStore, StudentTrail } from "@/pages/Student"
+import { StampStory } from "@/pages/Stamp"
+import { StudentBook, StudentHome, StudentLayout, StudentNews, StudentStore, StudentTrail } from "@/pages/Student"
 import { Toasts } from "@/ui"
 
 // 주소 구조
@@ -14,7 +15,7 @@ import { Toasts } from "@/ui"
 //   #/s/...       학생
 //   #/o/...       사장님
 //   #/a/...       운영팀
-//   #/stamp/...   매장 QR이 여는 주소
+//   #/stamp/...   매장 QR이 여는 주소 (가게 이야기 → 도장)
 export function App() {
   return (
     <HashRouter>
@@ -30,7 +31,7 @@ export function App() {
           <Route path="book" element={<StudentBook />} />
           <Route path="news" element={<StudentNews />} />
         </Route>
-        <Route path="stamp/:id" element={<StampLanding />} />
+        <Route path="stamp/:id" element={<StampStory />} />
         <Route path="credits" element={<Credits />} />
 
         <Route path="o" element={<OwnerPick />} />
