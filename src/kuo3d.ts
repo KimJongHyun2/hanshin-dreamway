@@ -9,6 +9,8 @@ export type KuoStage = {
   setWear: (wear: KuoWear) => void
   /** 밥을 먹었을 때: 한 번 뛰면서 돈다 */
   cheer: () => void
+  setWalking: (walking: boolean) => void
+  setRigVisible: (visible: boolean) => void
   dispose: () => void
 }
 
@@ -46,6 +48,12 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
 
   const kuo = buildKuo(clay)
   scene.add(kuo.root)
+  const rigHelper = new THREE.SkeletonHelper(kuo.root)
+  rigHelper.visible = false
+  const rigMaterials = Array.isArray(rigHelper.material) ? rigHelper.material : [rigHelper.material]
+  for (const material of rigMaterials) material.depthTest = false
+  rigHelper.renderOrder = 10
+  scene.add(rigHelper)
   if (clay) scene.overrideMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d3ea, roughness: 1 })
 
   // 바닥 그림자
@@ -77,6 +85,9 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
   let yaw = REST
   let dragging: { x: number; yaw: number } | null = null
   let cheerAt = -1
+  let walking = false
+  let routeAngle = 0
+  let heading = 0
 
   const canvas = renderer.domElement
   const down = (e: PointerEvent) => {
@@ -97,12 +108,34 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
   canvas.addEventListener("pointercancel", up)
 
   const still = fixedYaw != null || window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  const clock = new THREE.Clock()
+  const start = performance.now()
+  let previous = start
   let frame = 0
   const tick = () => {
     frame = requestAnimationFrame(tick)
-    const t = clock.getElapsedTime()
-    if (!dragging) yaw += (REST - yaw) * 0.03
+    const now = performance.now()
+    const dt = document.hidden ? 0 : Math.min((now - previous) / 1000, 0.1)
+    previous = now
+    const t = (now - start) / 1000
+    if (!dragging) {
+      yaw = THREE.MathUtils.damp(yaw, REST, 2, dt)
+      if (Math.abs(yaw - REST) < 0.0001) yaw = REST
+    }
+
+    const targetHeading = walking ? Math.atan2(0.7 * Math.cos(routeAngle), 0.35 * Math.sin(routeAngle)) : 0
+    const turn = Math.atan2(Math.sin(targetHeading - heading), Math.cos(targetHeading - heading))
+    heading = Math.abs(turn) < 0.001 ? targetHeading : heading + turn * (1 - Math.exp(-6 * dt))
+    // Turn towards the path before taking the first step, avoiding a sideways slide.
+    const moving = walking && !dragging && cheerAt < 0 && !document.hidden && Math.abs(turn) < 0.45
+    if (moving) {
+      // A small oval fits the existing mobile stage. Travel speed matches the
+      // shortened source stride (~0.52 units per 1.33-second walk cycle).
+      const tangentLength = Math.hypot(0.7 * Math.cos(routeAngle), 0.35 * Math.sin(routeAngle))
+      routeAngle += 0.39 * dt / tangentLength
+      kuo.root.position.x = 0.7 * Math.sin(routeAngle)
+      kuo.root.position.z = 0.35 * (1 - Math.cos(routeAngle))
+    }
+    kuo.rig.update(dt, moving)
 
     let jump = 0
     let spin = 0
@@ -114,19 +147,23 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
         spin = p * Math.PI * 2
       }
     }
-    const breath = still ? 0 : Math.sin(t * 2.2)
-    kuo.root.rotation.y = yaw + spin + (still || dragging ? 0 : Math.sin(t * 0.8) * 0.12)
+    const breath = still || walking ? 0 : Math.sin(t * 2.2)
+    kuo.root.rotation.y = yaw + heading + spin + (still || dragging || walking ? 0 : Math.sin(t * 0.8) * 0.12)
     kuo.root.position.y = jump + breath * 0.025
     kuo.root.scale.set(1 - breath * 0.012, 1 + breath * 0.018, 1 - breath * 0.012)
     shadow.scale.set(1.25 * (1 - jump * 0.5), 0.9 * (1 - jump * 0.5), 1)
+    shadow.position.x = kuo.root.position.x + 0.25
+    shadow.position.z = kuo.root.position.z
     renderer.render(scene, camera)
   }
   tick()
 
   return {
     setWear: kuo.setWear,
+    setWalking: (value) => { walking = value },
+    setRigVisible: (value) => { rigHelper.visible = value },
     cheer: () => {
-      cheerAt = clock.getElapsedTime()
+      cheerAt = (performance.now() - start) / 1000
     },
     dispose: () => {
       cancelAnimationFrame(frame)
@@ -135,6 +172,9 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
       canvas.removeEventListener("pointermove", move)
       canvas.removeEventListener("pointerup", up)
       canvas.removeEventListener("pointercancel", up)
+      kuo.rig.dispose()
+      rigHelper.geometry.dispose()
+      for (const material of rigMaterials) material.dispose()
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose()

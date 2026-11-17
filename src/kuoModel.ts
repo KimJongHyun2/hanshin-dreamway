@@ -15,6 +15,7 @@
 //  · 머리보다 조금 좁은 통통한 몸, 짧은 팔, 발가락 세 개짜리 뭉툭한 흰 발, 굵게 시작해 바닥으로 휘는 꼬리
 
 import * as THREE from "three"
+import { rigKuo } from "./kuoRig"
 
 import { HEAD, TORSO, buildSoftBody, headSurface, tailCurve, tailR, torsoSurface } from "./kuoSoft"
 
@@ -295,6 +296,7 @@ export type KuoWear = { head?: string; body?: string }
 export type KuoModel = {
   root: THREE.Group
   setWear: (wear: KuoWear) => void
+  rig: ReturnType<typeof rigKuo>
 }
 
 export function buildKuo(clay = false): KuoModel {
@@ -305,18 +307,21 @@ export function buildKuo(clay = false): KuoModel {
   head.position.set(...HEAD)
   root.add(head)
   const expression = new THREE.Group()
+  expression.name = "kuo-expression"
   expression.visible = !clay
   head.add(expression)
 
   // ── 말랑한 몸: 머리·몸통·팔·손·다리·꼬리가 하나로 이어진 겉면. 색만 부분별로 다르게 칠한다
   const soft = buildSoftBody()
   const armMat = plush(C.skin)
-  root.add(new THREE.Mesh(soft.head, paintHead()))
+  const skinHead = new THREE.SkinnedMesh(soft.head, paintHead())
+  root.add(skinHead)
   const bodyMaterial = paintBody()
-  const torso = new THREE.Mesh(soft.torso, bodyMaterial)
+  const torso = new THREE.SkinnedMesh(soft.torso, bodyMaterial)
   root.add(torso)
-  root.add(new THREE.Mesh(soft.arm, armMat))
-  root.add(new THREE.Mesh(soft.pale, plush(C.pale)))
+  const skinArms = new THREE.SkinnedMesh(soft.arm, armMat)
+  const skinPale = new THREE.SkinnedMesh(soft.pale, plush(C.pale))
+  root.add(skinArms, skinPale)
 
   const lifted = (lon: number, lat: number, lift: number) => {
     const p = headPoint(lon, lat)
@@ -468,5 +473,6 @@ export function buildKuo(clay = false): KuoModel {
   }
   setWear({})
 
-  return { root, setWear }
+  const rig = rigKuo(root, [skinHead, torso, skinArms, skinPale], head, cuffs)
+  return { root, setWear, rig }
 }

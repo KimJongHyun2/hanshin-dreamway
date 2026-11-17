@@ -96,8 +96,7 @@ try {
     await page.evaluate(mode => {
       const { THREE, scene, camera, renderer, model } = window.review
       model.setWear(mode === 'jacket' ? { body: 'jacket' } : {})
-      // First child is the facial/accessory group; its first child is expression.
-      model.root.children[0].children[0].visible = mode !== 'clay'
+      model.root.getObjectByName('kuo-expression').visible = mode !== 'clay'
       scene.overrideMaterial = mode === 'clay' ? new THREE.MeshStandardMaterial({ color: 0xcfc5d9, roughness: 1 }) : null
       renderer.setScissorTest(true)
       for (const [i, angle] of [0, Math.PI / 2, Math.PI].entries()) {

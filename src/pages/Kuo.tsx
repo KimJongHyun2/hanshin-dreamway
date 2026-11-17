@@ -51,6 +51,8 @@ export function StudentKuo() {
   // ?yaw=1.57 처럼 각도(라디안)를 주면 그 방향으로 세워 둔다 (옆·뒤 모습 확인용).
   // ?clay 를 붙이면 색과 무늬 없이 형태만 보여 준다
   const [params, setParams] = useSearchParams()
+  const [walking, setWalking] = useState(() => params.get("walk") === "1")
+  const [showRig, setShowRig] = useState(false)
   // A temporary sandbox, not an account role: never write test actions to storage.
   const adminTest = params.get("admin") === "1"
   const [testFed, setTestFed] = useState<typeof kuo.fed>([])
@@ -76,6 +78,8 @@ export function StudentKuo() {
     }
     return picked
   }, [adminTest, testWear, tryOn, kuo.wear])
+  const liveStageOptions = useRef({ wear, walking, showRig: adminTest && showRig })
+  liveStageOptions.current = { wear, walking, showRig: adminTest && showRig }
 
   // 3D는 이 화면에 들어올 때만 불러온다
   useEffect(() => {
@@ -86,7 +90,11 @@ export function StudentKuo() {
         const yaw = Number(params.get("yaw"))
         stage.current = mountKuo(box.current, params.has("yaw") && Number.isFinite(yaw) ? yaw : undefined, params.has("clay"))
         if (!stage.current) setNo3d(true)
-        else stage.current.setWear(wear)
+        else {
+          stage.current.setWear(liveStageOptions.current.wear)
+          stage.current.setWalking(liveStageOptions.current.walking)
+          stage.current.setRigVisible(liveStageOptions.current.showRig)
+        }
       })
       .catch(() => setNo3d(true))
     return () => {
@@ -100,6 +108,9 @@ export function StudentKuo() {
   useEffect(() => {
     stage.current?.setWear(wear)
   }, [wear])
+
+  useEffect(() => { stage.current?.setWalking(walking) }, [walking])
+  useEffect(() => { stage.current?.setRigVisible(adminTest && showRig) }, [adminTest, showRig])
 
   const foods = kuoFoods(stamps, kuo.fed)
   const foodCount = [...foods.values()].reduce((a, b) => a + b, 0)
@@ -159,6 +170,15 @@ export function StudentKuo() {
         <div className="px-5 pb-5 text-center">
           <p className="text-[24px] font-bold">{member ? `${member.nick}의 쿠오` : "쿠오"}</p>
           <p className="mt-0.5 text-[12px] text-ink3">끌어서 돌려 볼 수 있어요</p>
+          <div className="mt-3 flex justify-center gap-2">
+            <Btn tone="line" size="sm" disabled={no3d} aria-pressed={walking} onClick={() => setWalking((value) => !value)}>{walking ? "멈추기" : "산책시키기"}</Btn>
+            <Btn tone="line" size="sm" disabled={no3d} onClick={() => stage.current?.cheer()}>깡총!</Btn>
+          </div>
+          {adminTest && (
+            <label className="mt-3 inline-flex items-center gap-2 text-[12px] text-[#5b3fa6]">
+              <input type="checkbox" checked={showRig} onChange={(e) => setShowRig(e.target.checked)} />뼈대 보기
+            </label>
+          )}
         </div>
       </div>
 
