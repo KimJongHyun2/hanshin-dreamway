@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
 import { STORES, mapUrl, rotateForToday } from "@/data/stores"
@@ -12,7 +12,7 @@ import {
   useStore,
   useStores,
 } from "@/lib/state"
-import { ArrowLeft01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, Flag01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { Btn, Card, Carousel, Chevron, Icon, Seal, SectionTitle, Shell, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
 
@@ -161,76 +161,166 @@ export function StudentHome() {
   )
 }
 
-// ───────── 꿈길 도장 투어: 여섯 가게가 한 줄로 이어진 길 ─────────
+// ───────── 꿈길: 여섯 가게를 잇는 퀘스트 길 ─────────
+// 지도가 아니라 진행 상황을 그린 길이다. 다녀온 가게가 앞에 놓이고, 남은 가게는 날마다 순서가 바뀐다.
+
+const MAP_W = 320
+const NODE_GAP = 132
+const FIRST_Y = 150
+const nodeXY = (i: number) => ({ x: i % 2 === 0 ? 92 : 228, y: FIRST_Y + i * NODE_GAP })
+
+function routePath(points: { x: number; y: number }[]) {
+  return points
+    .map((p, i) => {
+      if (i === 0) return `M ${p.x} ${p.y}`
+      const prev = points[i - 1]
+      const mid = (prev.y + p.y) / 2
+      return `C ${prev.x} ${mid}, ${p.x} ${mid}, ${p.x} ${p.y}`
+    })
+    .join(" ")
+}
 
 export function StudentTrail() {
   const stores = useStores()
-  const { stamps, status } = useAppState()
+  const { stamps } = useAppState()
   const got = firstStamps(stamps)
-  const ordered = useMemo(() => rotateForToday(stores), [stores])
-  const next = ordered.find((s) => !got.has(s.id))
+  const total = STORES.length
+
+  // 다녀온 가게는 다녀온 순서대로 앞에, 남은 가게는 오늘의 순서대로 뒤에
+  const route = useMemo(() => {
+    const visited = stores.filter((s) => got.has(s.id)).sort((x, y) => got.get(x.id)!.at - got.get(y.id)!.at)
+    const rest = rotateForToday(stores).filter((s) => !got.has(s.id))
+    return [...visited, ...rest]
+  }, [stores, stamps])
+
+  const done = got.size
+  const start = { x: MAP_W / 2, y: 56 }
+  const finish = { x: MAP_W / 2, y: FIRST_Y + total * NODE_GAP + 16 }
+  const points = [start, ...route.map((_, i) => nodeXY(i)), finish]
+  const height = finish.y + 70
+  const walked = points.slice(0, done === total ? points.length : done + 1)
+
+  const weekAgo = Date.now() - 7 * 86_400_000
+  const newThisWeek = [...got.values()].filter((x) => x.at >= weekAgo).length
+  const quests = [
+    { title: "첫 도장 찍기", now: Math.min(done, 1), goal: 1 },
+    { title: "세 곳 다녀오기", now: Math.min(done, 3), goal: 3 },
+    { title: "이번 주에 새 가게 한 곳", now: Math.min(newThisWeek, 1), goal: 1 },
+    { title: "여섯 곳 완주", now: done, goal: total },
+  ]
 
   return (
     <div className="px-5 pt-3">
       <p className="px-1 text-[14px] font-semibold text-leaf">진행 중인 이벤트</p>
       <h1 className="mt-1 px-1 text-[26px] leading-[1.3] font-bold">꿈길 도장 투어</h1>
-      <p className="mt-1.5 px-1 text-[15px] text-ink2">여섯 가게에 들러 도장을 모두 모아 보세요</p>
 
-      <Link to="/s/book" className="mt-5 block rounded-3xl bg-card p-5 transition-opacity active:opacity-70">
-        <div className="flex items-center justify-between">
-          <p className="text-[15px] font-semibold text-ink2">내 도장</p>
-          <p className="flex items-center text-[14px] font-semibold text-ink3">
-            수첩 보기 <Chevron />
-          </p>
-        </div>
-        <p className="mt-1 text-[24px] font-bold tabular-nums">
-          {got.size}
-          <span className="text-ink3"> / {STORES.length}</span>
-        </p>
-        <div className="mt-3 flex gap-1.5" aria-hidden>
-          {stores.map((s) => (
-            <span key={s.id} className={cx("h-1.5 flex-1 rounded-full", got.has(s.id) ? "bg-leaf" : "bg-wash")} />
+      <div className="relative mt-4 overflow-hidden rounded-3xl bg-trail text-ink">
+        {/* 옅은 점 무늬 */}
+        <div aria-hidden className="absolute inset-0 [background-image:radial-gradient(rgba(12,157,90,0.13)_1px,transparent_1px)] [background-size:18px_18px]" />
+
+        <dl className="relative z-10 m-3 grid grid-cols-3 rounded-2xl bg-card px-2 py-3 text-center">
+          {[
+            ["모은 도장", `${done} / ${total}`],
+            ["남은 가게", `${total - done}곳`],
+            ["이번 주 새 가게", `${newThisWeek}곳`],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-[12px] text-ink3">{label}</dt>
+              <dd className="mt-0.5 text-[20px] font-bold text-leaf-deep tabular-nums">{value}</dd>
+            </div>
           ))}
-        </div>
-      </Link>
+        </dl>
 
-      {/* 길: 왼쪽 선이 가게들을 잇는다 */}
-      <div className="mt-3 rounded-3xl bg-card px-5 py-2">
-        <ol className="relative before:absolute before:top-10 before:bottom-10 before:left-[11px] before:w-0.5 before:bg-line">
-          {ordered.map((store, i) => {
+        <div className="relative" style={{ height }}>
+          <svg aria-hidden width="100%" height={height} viewBox={`0 0 ${MAP_W} ${height}`} preserveAspectRatio="none" className="absolute inset-0">
+            <path d={routePath(points)} fill="none" stroke="rgba(12,157,90,0.3)" strokeWidth="3" strokeDasharray="2 9" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            {walked.length > 1 && (
+              <path d={routePath(walked)} fill="none" stroke="var(--color-leaf)" strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            )}
+          </svg>
+
+          <Pin x={start.x} y={start.y}>
+            <span className="rounded-full bg-card px-3 py-1.5 text-[12px] font-semibold text-ink2">출발 · 한신대</span>
+          </Pin>
+
+          {route.map((store, i) => {
+            const { x, y } = nodeXY(i)
             const stamp = got.get(store.id)
-            const st = todayStatus(status, store.id)
+            const isNext = i === done
             return (
-              <li key={store.id} className="relative flex items-center gap-4">
-                <span
-                  className={cx(
-                    "relative z-10 grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold ring-4 ring-card",
-                    stamp ? "bg-leaf text-white" : store.id === next?.id ? "bg-ink text-white" : "bg-line text-ink2",
-                  )}
-                >
-                  {stamp ? <Icon icon={Tick02Icon} size={14} /> : i + 1}
-                </span>
-                <Link
-                  to={`/s/store/${store.id}`}
-                  className={cx("flex min-w-0 flex-1 items-center gap-3.5 py-4 transition-opacity active:opacity-60", i > 0 && "border-t border-line")}
-                >
-                  <Thumb store={store} className="size-14 shrink-0 rounded-2xl" size={22} />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-[17px] font-bold">{store.name}</h2>
-                    <p className="mt-0.5 truncate text-[14px] text-ink3">
-                      {store.category}
-                      {store.walkMinutes != null && ` · 정문에서 ${store.walkMinutes}분`}
-                    </p>
-                    {st && <span className={cx("mt-1.5 inline-block rounded-md px-1.5 py-0.5 text-[12px] font-semibold", statusTone[st])}>{statusLabel[st]}</span>}
-                  </div>
-                  <Chevron />
+              <Pin key={store.id} x={x} y={y}>
+                <Link to={`/s/store/${store.id}`} className="flex w-[136px] flex-col items-center transition-opacity active:opacity-70">
+                  <span className="relative">
+                    {isNext && <span aria-hidden className="absolute -inset-2 animate-ping rounded-full bg-leaf/25 [animation-duration:2.4s]" />}
+                    <Thumb
+                      store={store}
+                      size={24}
+                      className={cx(
+                        "relative size-[76px] rounded-full ring-4",
+                        stamp ? "ring-leaf" : isNext ? "ring-leaf" : "opacity-75 ring-white saturate-50",
+                      )}
+                    />
+                    {stamp && (
+                      <span className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full bg-leaf text-white ring-4 ring-trail">
+                        <Icon icon={Tick02Icon} size={16} />
+                      </span>
+                    )}
+                  </span>
+                  {isNext && <span className="mt-2 rounded-md bg-leaf px-1.5 py-0.5 text-[11px] font-bold text-white">다음 목적지</span>}
+                  <span className={cx("text-center text-[15px] leading-tight font-bold", isNext ? "mt-1" : "mt-2", !stamp && !isNext && "text-ink2")}>
+                    {store.name}
+                  </span>
+                  <span className="text-center text-[12px] text-ink3">{stamp ? "도장 완료" : store.category}</span>
                 </Link>
+              </Pin>
+            )
+          })}
+
+          <Pin x={finish.x} y={finish.y}>
+            <span className={cx("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold", done === total ? "bg-leaf text-white" : "bg-card text-ink2")}>
+              <Icon icon={Flag01Icon} size={14} />
+              {done === total ? "꿈길 완주!" : "완주"}
+            </span>
+          </Pin>
+        </div>
+      </div>
+
+      <section className="mt-8">
+        <SectionTitle aside={`${quests.filter((q) => q.now >= q.goal).length} / ${quests.length}`}>퀘스트</SectionTitle>
+        <ul className="divide-y divide-line rounded-3xl bg-card px-5">
+          {quests.map((q) => {
+            const cleared = q.now >= q.goal
+            return (
+              <li key={q.title} className="flex items-center gap-3.5 py-4">
+                <span className={cx("grid size-8 shrink-0 place-items-center rounded-full", cleared ? "bg-leaf text-white" : "bg-wash text-ink3")}>
+                  <Icon icon={Tick02Icon} size={16} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={cx("text-[16px] font-bold", cleared && "text-ink3 line-through")}>{q.title}</p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-wash">
+                    <div className="h-full rounded-full bg-leaf transition-[width] duration-500" style={{ width: `${(q.now / q.goal) * 100}%` }} />
+                  </div>
+                </div>
+                <span className="shrink-0 text-[14px] font-semibold text-ink3 tabular-nums">
+                  {q.now} / {q.goal}
+                </span>
               </li>
             )
           })}
-        </ol>
-      </div>
-      <p className="mt-4 text-center text-[13px] text-ink3">가게 순서는 날마다 바뀌어요</p>
+        </ul>
+        <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink3">
+          퀘스트 보상은 사장님들과 정한 뒤에 알려드릴게요. 남은 가게의 순서는 날마다 바뀌어요.
+        </p>
+      </section>
+    </div>
+  )
+}
+
+/** 길 위의 한 점. x는 지도 폭(320) 기준, y는 픽셀. */
+function Pin({ x, y, children }: { x: number; y: number; children: ReactNode }) {
+  return (
+    <div className="absolute z-10 -translate-x-1/2 -translate-y-[38px]" style={{ left: `${(x / MAP_W) * 100}%`, top: y }}>
+      {children}
     </div>
   )
 }
