@@ -12,13 +12,14 @@ import {
   useStore,
   useStores,
 } from "@/lib/state"
-import { ArrowLeft01Icon, Flag01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, MapsIcon, Flag01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { Btn, Card, Carousel, Chevron, Icon, Seal, SectionTitle, Shell, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
 
 const tabs = [
   { to: "/s", label: "홈", icon: Home01Icon, end: true },
   { to: "/s/trail", label: "꿈길", icon: Route01Icon },
+  { to: "/s/courses", label: "코스", icon: MapsIcon },
   { to: "/s/book", label: "수첩", icon: StampIcon },
   { to: "/s/news", label: "소식", icon: Notification01Icon },
 ]

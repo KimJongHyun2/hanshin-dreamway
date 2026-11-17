@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 
 import { AdminFindings, AdminLayout, AdminOverview, AdminTools } from "@/pages/Admin"
+import { StudentCourses } from "@/pages/Courses"
 import { Credits } from "@/pages/Credits"
 import { Gate } from "@/pages/Gate"
 import { OwnerInfo, OwnerLayout, OwnerPick, OwnerQr, OwnerToday } from "@/pages/Owner"
@@ -24,6 +25,7 @@ export function App() {
         <Route path="s" element={<StudentLayout />}>
           <Route index element={<StudentHome />} />
           <Route path="trail" element={<StudentTrail />} />
+          <Route path="courses" element={<StudentCourses />} />
           <Route path="store/:id" element={<StudentStore />} />
           <Route path="book" element={<StudentBook />} />
           <Route path="news" element={<StudentNews />} />
