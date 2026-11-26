@@ -1,22 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  /* 회색 바탕 위 흰 면, 검정 글씨, 강조색 하나 */
-  --color-paper: #f2f4f6;
+  /* 교수님 웹과 같은 색: 크림색 바탕 위 흰 면, 짙은 초록 글씨, 강조색은 초록 하나 */
+  --color-paper: #f6f5f0;
   --color-card: #ffffff;
-  --color-wash: #f2f4f6;
-  --color-line: #e5e8eb;
-  --color-ink: #191f28;
-  --color-ink2: #4e5968;
-  --color-ink3: #8b95a1;
-  --color-leaf: #0c9d5a;
-  --color-leaf-deep: #087a45;
-  --color-leaf-soft: #e6f6ee;
+  --color-wash: #f1f2ea;
+  --color-line: #e3e7dd;
+  --color-ink: #173f34;
+  --color-ink2: #5d6b60;
+  --color-ink3: #8c9686;
+  --color-leaf: #245e49;
+  --color-leaf-deep: #174a36;
+  --color-leaf-soft: #ecf2e8;
   --color-seal: #f04452;
   --color-seal-soft: #feecee;
   --color-sun: #ffc342;
   /* 꿈길 판의 바탕. 강조색 초록을 아주 옅게 푼 색 */
-  --color-trail: #e3f3ea;
+  --color-trail: #e8efe0;
 
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -68,7 +68,7 @@
   }
   body {
     margin: 0;
-    background: #e9ecef;
+    background: #eceadf;
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-weight: 500;
