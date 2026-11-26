@@ -50,7 +50,7 @@ export function StampStory() {
 
         {result ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <Seal at={Date.now()} size={132} animate />
+            <Seal at={Date.now()} size={132} animate logo={store.logo} />
             <p className="mt-6 text-[22px] font-bold">
               {result === "completed" ? "꿈길 완주! 여섯 곳을 모두 다녀왔어요" : `${store.name} 도장을 받았어요`}
             </p>

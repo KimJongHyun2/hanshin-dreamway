@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, Outlet, useNavigate, useParams } from "react-router-dom"
 
-import { STORES, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
+import { STORES, filterStores, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
 import {
   addFeedback,
   logInterest,
@@ -13,18 +13,19 @@ import {
   useStore,
   useStores,
 } from "@/lib/state"
-import { pickForWeather, useWeather } from "@/lib/weather"
-import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Home01Icon, Notification01Icon, Route01Icon, StampIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { useRecommendation } from "@/lib/recommend"
+import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Notification01Icon, Route01Icon, StampIcon, Store04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
-import { Btn, Card, Carousel, Chevron, Icon, Seal, SectionTitle, Shell, Steam, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
+import { Btn, Card, Carousel, Chevron, FavoriteButton, Hero, Icon, Seal, SectionTitle, Shell, Steam, StoreFilterBar, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
 
+// 넓은 화면 위쪽 메뉴와 같은 순서, 같은 이름(줄인 말)이다
 const tabs = [
-  { to: "/s", label: "홈", icon: Home01Icon, end: true },
+  { to: "/s", label: "매장", icon: Store04Icon, end: true },
+  { to: "/s/news", label: "소식", icon: Notification01Icon },
   { to: "/s/trail", label: "꿈길", icon: Route01Icon },
   { to: "/s/courses", label: "코스", icon: MapsIcon },
-  { to: "/s/kuo", label: "쿠오", icon: MonsterIcon },
   { to: "/s/book", label: "수첩", icon: StampIcon },
-  { to: "/s/news", label: "소식", icon: Notification01Icon },
+  { to: "/s/kuo", label: "쿠오", icon: MonsterIcon },
 ]
 
 export function StudentLayout() {
@@ -39,124 +40,105 @@ export function StudentLayout() {
 
 export function StudentHome() {
   const stores = useStores()
-  const { stamps, status, posts, kuo } = useAppState()
+  const { stamps, status, posts, kuo, favorites } = useAppState()
+  const [filter, setFilter] = useState("전체")
+  const [query, setQuery] = useState("")
   const got = firstStamps(stamps)
-  const weather = useWeather()
-  const weatherPick = weather && pickForWeather(weather, stores)
+  const rec = useRecommendation()
+  const recStatus = todayStatus(status, rec.store.id)
   const foodCount = [...kuoFoods(stamps, kuo.fed).values()].reduce((a, b) => a + b, 0)
   const ordered = useMemo(() => rotateForToday(stores), [stores])
-  // 오늘의 가게는 날마다 한 곳씩 돌아가며 소개한다
-  const pick = ordered[0]
-  const pickStatus = todayStatus(status, pick.id)
   const latest = [...posts].sort((a, b) => b.at - a.at).slice(0, 2)
   const done = got.size === STORES.length
+  const shown = useMemo(() => filterStores(ordered, filter, query), [ordered, filter, query])
 
   return (
-    <div className="pt-3">
-      <h1 className="px-6 text-[26px] leading-[1.3] font-bold">
-        학교 옆 우리 동네,
-        <br />
-        오늘은 어디로 갈까요?
-      </h1>
-
-      {/* 이벤트 */}
-      <div className="mt-5 px-5">
-        <Link to="/s/trail" className="block rounded-3xl bg-ink p-6 text-white transition-opacity active:opacity-85">
-          <p className="text-[13px] font-semibold text-white/60">진행 중인 이벤트</p>
-          <p className="mt-1.5 text-[22px] leading-tight font-bold">꿈길 도장 투어</p>
-          <p className="mt-1 text-[15px] text-white/70">
-            {done ? "여섯 곳을 모두 다녀왔어요" : "여섯 가게에 들러 도장을 모아 보세요"}
-          </p>
-          <div className="mt-5 flex items-center gap-3">
-            <div className="flex flex-1 gap-1.5" aria-hidden>
-              {stores.map((s) => (
-                <span key={s.id} className={cx("h-1.5 flex-1 rounded-full", got.has(s.id) ? "bg-leaf" : "bg-white/20")} />
-              ))}
-            </div>
-            <p className="shrink-0 text-[14px] font-bold tabular-nums">
-              {got.size} / {STORES.length}
-            </p>
-          </div>
-        </Link>
+    <div className="pt-2">
+      <div className="px-5">
+        <Hero />
       </div>
 
-      {/* 쿠오 */}
+      {/* 오늘의 추천. 날씨에 맞는 메뉴가 있으면 그 메뉴, 없으면 날마다 돌아가는 가게 (lib/recommend.ts) */}
       <div className="mt-3 px-5">
-        <Link to="/s/kuo" className="flex items-center gap-3 rounded-3xl bg-card p-5 transition-opacity active:opacity-70">
+        <Link to={`/s/store/${rec.store.id}`} className="flex items-center gap-4 rounded-3xl bg-card p-4 transition-opacity active:opacity-70">
+          {rec.menu?.image ? (
+            <div className="relative size-[88px] shrink-0 overflow-hidden rounded-2xl bg-wash">
+              <img src={rec.menu.image} alt="" className="size-full object-cover" />
+              <Steam />
+            </div>
+          ) : (
+            <Thumb store={rec.store} className="size-[88px] shrink-0 rounded-2xl" size={26} logo />
+          )}
           <div className="min-w-0 flex-1">
-            <p className="text-[17px] font-bold">쿠오 키우기</p>
-            <p className="mt-0.5 text-[14px] text-ink2">
-              {foodCount > 0 ? `줄 수 있는 먹이가 ${foodCount}개 있어요` : "도장을 받으면 쿠오 먹이가 생겨요"}
+            <p className="text-[13px] font-semibold text-leaf">
+              오늘의 추천 · {rec.reason}
+              <span className="ml-1.5 font-medium text-ink3">{rec.note}</span>
             </p>
+            <p className="mt-0.5 truncate text-[20px] leading-snug font-bold">{rec.menu?.name ?? rec.store.name}</p>
+            <p className="mt-0.5 truncate text-[14px] text-ink2">
+              {rec.menu ? rec.store.name : rec.store.tagline}
+              {rec.menu?.price != null && ` · ${rec.menu.price.toLocaleString("ko-KR")}원`}
+            </p>
+            {recStatus && (
+              <span className={cx("mt-1.5 inline-block rounded-md px-1.5 py-0.5 text-[12px] font-semibold", statusTone[recStatus])}>
+                {statusLabel[recStatus]}
+              </span>
+            )}
           </div>
           <Chevron />
         </Link>
       </div>
 
-      {/* 지금 날씨에 맞는 메뉴. 날씨를 못 받았거나 맞는 메뉴가 없으면 안 나온다 */}
-      {weatherPick && (
-        <section className="mt-8 px-5">
-          <SectionTitle aside={`지금 오산 ${Math.round(weatherPick.temp)}°`}>{weatherPick.label}엔</SectionTitle>
-          <Link
-            to={`/s/store/${weatherPick.store.id}`}
-            className="flex items-center gap-4 rounded-3xl bg-card p-4 transition-opacity active:opacity-70"
-          >
-            {weatherPick.menu.image ? (
-              <div className="relative size-20 shrink-0 overflow-hidden rounded-2xl bg-wash">
-                <img src={weatherPick.menu.image} alt="" className="size-full object-cover" />
-                <Steam />
-              </div>
-            ) : (
-              <Thumb store={weatherPick.store} className="size-20 shrink-0 rounded-2xl" size={24} />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[19px] font-bold">{weatherPick.menu.name}</p>
-              <p className="mt-0.5 truncate text-[14px] text-ink2">
-                {weatherPick.store.name}
-                {weatherPick.menu.price != null && ` · ${weatherPick.menu.price.toLocaleString("ko-KR")}원`}
-              </p>
-            </div>
-            <Chevron />
-          </Link>
-        </section>
-      )}
-
-      {/* 오늘의 가게 */}
-      <section className="mt-8 px-5">
-        <SectionTitle aside="날마다 바뀌어요">오늘의 가게</SectionTitle>
-        <Link to={`/s/store/${pick.id}`} className="block overflow-hidden rounded-3xl bg-card transition-opacity active:opacity-70">
-          <Thumb store={pick} className="h-44 w-full" size={44} tag steam />
-          <div className="flex items-center gap-3 p-5">
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-semibold text-ink3">{pick.category}</p>
-              <p className="text-[19px] font-bold">{pick.name}</p>
-              <p className="mt-0.5 truncate text-[14px] text-ink2">{pick.tagline}</p>
-              {pickStatus && (
-                <span className={cx("mt-2 inline-block rounded-md px-1.5 py-0.5 text-[12px] font-semibold", statusTone[pickStatus])}>
-                  {statusLabel[pickStatus]}
-                </span>
-              )}
-            </div>
-            <Chevron />
+      {/* 도장 투어와 쿠오. 가게가 첫 화면에 보이도록 한 줄에 작게 놓는다 */}
+      <div className="mt-3 grid grid-cols-2 gap-3 px-5">
+        <Link to="/s/trail" className="rounded-3xl bg-ink px-4 py-3.5 text-white transition-opacity active:opacity-85">
+          <p className="flex items-baseline justify-between gap-2">
+            <span className="text-[15px] font-bold">꿈길 도장 투어</span>
+            <span className="shrink-0 text-[14px] font-bold tabular-nums">
+              {got.size} / {STORES.length}
+            </span>
+          </p>
+          <div className="mt-2.5 flex gap-1" aria-hidden>
+            {stores.map((s) => (
+              <span key={s.id} className={cx("h-1.5 flex-1 rounded-full", got.has(s.id) ? "bg-white" : "bg-white/20")} />
+            ))}
           </div>
+          <p className="mt-2 truncate text-[12px] text-white/70">{done ? "여섯 곳을 모두 다녀왔어요" : "가게에 들러 도장을 모아요"}</p>
         </Link>
-      </section>
+        <Link to="/s/kuo" className="flex items-center gap-2 rounded-3xl bg-card px-4 py-3.5 transition-opacity active:opacity-70">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-bold">쿠오 키우기</p>
+            <p className="mt-1 text-[12px] leading-snug text-ink2">{foodCount > 0 ? `줄 수 있는 먹이 ${foodCount}개` : "도장을 받으면 먹이가 생겨요"}</p>
+          </div>
+          <Chevron />
+        </Link>
+      </div>
 
       {/* 가게 여섯 곳 */}
-      <section className="mt-8">
-        <div className="px-5">
-          <SectionTitle aside={`${STORES.length}곳`}>참여 가게</SectionTitle>
+      <section id="store-section" className="mt-6 scroll-mt-16">
+        <div className="mb-4 px-5">
+          <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
+            <h2 className="text-[19px] leading-tight font-bold">오늘은 어떤 가게에 갈까요?</h2>
+            <Link to="/s/saved" className="shrink-0 text-[14px] font-semibold text-ink3">
+              관심 매장{favorites.length > 0 && ` ${favorites.length}`}
+            </Link>
+          </div>
+          <StoreFilterBar filter={filter} query={query} onFilter={setFilter} onQuery={setQuery} />
+          {shown.length === 0 && (
+            <p className="mt-4 rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">검색 결과가 없어요. 다른 매장 이름이나 메뉴로 다시 찾아보세요.</p>
+          )}
         </div>
         <Carousel label="참여 가게">
-          {ordered.map((store) => (
-            <li key={store.id} className="w-[68%] max-w-[260px] shrink-0 snap-start">
+          {shown.map((store) => (
+            <li key={store.id} className="relative w-[68%] max-w-[260px] shrink-0 snap-start">
+              <FavoriteButton store={store} className="absolute top-3 left-3 z-10 size-9 rounded-full bg-card/80 backdrop-blur" />
               <Link
                 to={`/s/store/${store.id}`}
                 draggable={false}
                 className="block overflow-hidden rounded-3xl bg-card transition-opacity active:opacity-70"
               >
                 <div className="relative">
-                  <Thumb store={store} className="h-32 w-full" size={36} tag />
+                  <Thumb store={store} className="h-32 w-full" size={36} logo />
                   {got.has(store.id) && (
                     <span className="absolute top-3 right-3 flex h-7 items-center gap-1 rounded-full bg-leaf pr-2.5 pl-2 text-[12px] font-bold text-white">
                       <Icon icon={Tick02Icon} size={14} />
@@ -295,6 +277,7 @@ export function StudentTrail() {
                     <Thumb
                       store={store}
                       size={24}
+                      logo
                       className={cx(
                         "relative size-[76px] rounded-full ring-4",
                         stamp ? "ring-leaf" : isNext ? "ring-leaf" : "opacity-75 ring-white saturate-50",
@@ -416,13 +399,18 @@ export function StudentStore() {
         <Thumb store={store} className="h-52 w-full rounded-3xl" size={52} tag steam />
         {stamp && (
           <div className="absolute right-3 -bottom-5 rounded-full bg-paper p-1">
-            <Seal at={stamp.at} size={60} />
+            <Seal at={stamp.at} size={60} logo={store.logo} />
           </div>
         )}
       </div>
 
-      <p className="mt-6 px-1 text-[14px] font-semibold text-ink3">{store.category}</p>
-      <h1 className="px-1 text-[26px] leading-tight font-bold">{store.name}</h1>
+      <div className="mt-6 flex items-start justify-between gap-3 px-1">
+        <div className="min-w-0">
+          <p className="text-[14px] font-semibold text-ink3">{store.category}</p>
+          <h1 className="text-[26px] leading-tight font-bold">{store.name}</h1>
+        </div>
+        <FavoriteButton store={store} className="size-11 shrink-0 rounded-2xl bg-card ring-1 ring-line ring-inset" />
+      </div>
       <p className="mt-1.5 px-1 text-[16px] leading-snug text-ink2">{store.tagline}</p>
       {st && <p className={cx("mt-3 inline-block rounded-full px-3 py-1.5 text-[13px] font-semibold", statusTone[st])}>{statusLabel[st]}</p>}
 
@@ -619,7 +607,7 @@ export function StudentBook() {
             return (
               <li key={store.id}>
                 <Link to={`/s/store/${store.id}`} className="flex flex-col items-center gap-2 rounded-2xl">
-                  <Seal name={store.name} at={stamp?.at} index={i + 1} size={72} />
+                  <Seal name={store.name} at={stamp?.at} index={i + 1} size={72} logo={store.logo} />
                   <span className={cx("text-center text-[13px] font-semibold", stamp ? "text-ink" : "text-ink3")}>
                     {store.name}
                     <span className="sr-only">{stamp ? " 도장 찍음" : " 아직"}</span>

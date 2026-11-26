@@ -30,7 +30,7 @@ const ITEMS = [
   { id: "crown", slot: "head", name: "왕관", emoji: "👑", need: 6 },
 ] as const
 
-function levelOf(fedCount: number) {
+export function levelOf(fedCount: number) {
   let i = 0
   while (i + 1 < LEVELS.length && fedCount >= LEVELS[i + 1].at) i++
   const next = LEVELS[i + 1]

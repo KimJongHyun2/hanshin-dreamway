@@ -4,10 +4,10 @@
 import { useRef, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from "react"
 import { Link, NavLink } from "react-router-dom"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
-import { ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, FavouriteIcon, Leaf01Icon, Search01Icon, Settings01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
-import { STORES, type Store } from "@/data/stores"
-import type { Role } from "@/lib/state"
+import { STORES, STORE_FILTERS, type Store } from "@/data/stores"
+import { toggleFavorite, useAppState, type Role } from "@/lib/state"
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ")
@@ -15,6 +15,21 @@ export function cx(...parts: (string | false | null | undefined)[]) {
 
 export function Icon({ icon, size = 22, className }: { icon: IconSvgElement; size?: number; className?: string }) {
   return <HugeiconsIcon icon={icon} size={size} strokeWidth={1.8} aria-hidden className={cx("shrink-0", className)} />
+}
+
+// ───────── 화면 너비 ─────────
+// 넓은 화면(컴퓨터)에서는 교수님 웹의 구성을, 좁은 화면(폰)에서는 모바일 앱 구성을 보여 준다.
+
+const desktopQuery = window.matchMedia("(min-width: 960px)")
+
+export function useIsDesktop(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      desktopQuery.addEventListener("change", l)
+      return () => desktopQuery.removeEventListener("change", l)
+    },
+    () => desktopQuery.matches,
+  )
 }
 
 export function Chevron() {
@@ -74,7 +89,8 @@ export const fieldClass =
   "w-full rounded-2xl bg-card px-4 py-3.5 text-[16px] ring-1 ring-inset ring-line placeholder:text-ink3 focus:ring-2 focus:ring-ink focus:outline-none"
 
 // ───────── 매장 그림 ─────────
-// 사진이 없으면 이름 첫 글자를 색 타일에 올린다.
+// 실제 매장 사진이 있으면 사진을, 없으면 교수님 웹의 가게 로고를 가게 색 바탕에 올린다.
+// 로고도 없으면 이름 첫 글자를 색 타일에 올린다.
 
 const hues = [
   ["#fff0e6", "#d9570b"],
@@ -91,8 +107,11 @@ export function Thumb({
   size = 30,
   tag,
   steam,
+  logo,
 }: {
   store: Store
+  /** 사진이 있어도 로고를 보여 준다. 가게를 나란히 늘어놓는 곳에 쓴다 */
+  logo?: boolean
   className?: string
   size?: number
   /** 김이 오르고 사진이 천천히 움직이게 한다. 큰 사진에만 쓴다 */
@@ -100,6 +119,16 @@ export function Thumb({
   /** 예시 사진일 때 "예시" 표시를 보일지. 작은 그림에서는 끈다 */
   tag?: boolean
 }) {
+  if (store.logo && (logo || !store.photo || store.photoIsSample)) {
+    return (
+      <div
+        className={cx("relative overflow-hidden", className)}
+        style={{ backgroundColor: `color-mix(in srgb, ${store.color} 7%, white)` }}
+      >
+        <img src={store.logo} alt="" loading="lazy" draggable={false} className="absolute inset-0 m-auto size-[88%] object-contain" />
+      </div>
+    )
+  }
   if (store.photo) {
     return (
       <div className={cx("relative overflow-hidden bg-wash", className)}>
@@ -140,19 +169,43 @@ export function Steam() {
 
 const sealDate = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric" })
 
-/** at이 있으면 찍힌 도장, 없으면 빈 자리. */
+/** at이 있으면 찍힌 도장, 없으면 빈 자리. logo를 주면 가게 로고가 도장 모양이 된다. */
 export function Seal({
   at,
   index,
   size = 72,
   animate,
+  logo,
 }: {
   name?: string
+  logo?: string
   at?: number
   index?: number
   size?: number
   animate?: boolean
 }) {
+  if (logo) {
+    return (
+      <div className={cx("relative", at != null && animate && "animate-stamp")} style={{ width: size, height: size }}>
+        <div
+          className={cx(
+            "grid size-full place-items-center overflow-hidden rounded-full",
+            at != null ? "bg-card ring-2 ring-leaf" : "bg-wash ring-1 ring-line",
+          )}
+        >
+          <img src={logo} alt="" draggable={false} className={cx("size-[86%] object-contain", at == null && "opacity-25 grayscale")} />
+        </div>
+        {at != null && (
+          <p
+            className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-leaf px-1.5 py-0.5 leading-none font-semibold whitespace-nowrap text-white tabular-nums"
+            style={{ fontSize: Math.max(10, size * 0.13) }}
+          >
+            {sealDate.format(at)}
+          </p>
+        )}
+      </div>
+    )
+  }
   if (at == null) {
     return (
       <div className="grid place-items-center rounded-full bg-wash text-ink3" style={{ width: size, height: size }}>
@@ -173,6 +226,139 @@ export function Seal({
           {sealDate.format(at)}
         </p>
       </div>
+    </div>
+  )
+}
+
+// ───────── 홈의 첫 그림 ─────────
+// 교수님 웹의 첫 화면 그림. 넓은 화면에서는 소개 글과 버튼까지 크게 보여 주고,
+// 폰에서는 도장과 가게가 첫 화면에 들어오도록 얇은 배너로만 보여 준다.
+
+const HERO_ART = "images/neighborhood.webp"
+
+export function Hero({ wide }: { wide?: boolean }) {
+  if (!wide) {
+    return (
+      <section className="relative h-[116px] overflow-hidden rounded-3xl border border-line bg-[#f4f0e6]">
+        <img src={HERO_ART} alt="" draggable={false} className="absolute inset-y-0 right-0 h-full w-[64%] object-cover object-[62%_58%]" />
+        <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,#f4f0e6_0%,#f4f0e6_40%,#f4f0e6a0_56%,transparent_74%)]" />
+        <div className="relative flex h-full flex-col justify-center px-5">
+          <span className="flex items-center gap-1 text-[12px] font-bold text-ink2">
+            <Icon icon={Leaf01Icon} size={13} /> 한신대학교 상생 프로그램
+          </span>
+          <h1 className="mt-1.5 text-[20px] leading-[1.35] font-extrabold tracking-[-0.05em]">
+            학교 옆, 우리 동네
+            <br />
+            <span className="text-[#477653]">좋은 가게를 만나는 길</span>
+          </h1>
+        </div>
+      </section>
+    )
+  }
+  return (
+    <section className="relative min-h-[350px] overflow-hidden rounded-[22px] border border-line bg-[#edeedd] px-12 py-11">
+      <div aria-hidden className="absolute inset-0">
+        <img src={HERO_ART} alt="" draggable={false} className="size-full object-cover object-[center_59%] opacity-95" />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,#f4f0e6_0%,#f4f0e6ee_22%,#f4f0e6a0_38%,transparent_58%)]" />
+        <span className="absolute right-6 bottom-4 rounded-full bg-[#fff9ed]/85 px-3 py-1 text-[11px] text-ink2">대학과 동네가 함께 걷는 길</span>
+      </div>
+      <div className="relative max-w-[510px]">
+        <span className="flex items-center gap-1.5 text-[12px] font-bold text-ink2">
+          <Icon icon={Leaf01Icon} size={15} /> 한신대학교 지역연계 상생 프로그램
+        </span>
+        <h1 className="mt-4 mb-4 text-[36px] leading-[1.5] font-extrabold tracking-[-0.06em]">
+          학교 옆, 우리 동네
+          <br />
+          <span className="text-[#477653]">좋은 가게를 만나는 길</span>
+        </h1>
+        <p className="text-[15px] leading-[1.85] text-ink2">
+          한신꿈길에서 오늘의 한 끼를 찾아보세요.
+          <br />
+          여러분의 방문이 우리 동네에 힘이 됩니다.
+        </p>
+        <button
+          type="button"
+          className={btn("leaf", "md", "mt-6 rounded-[10px]! text-[14px]!")}
+          onClick={() => document.getElementById("store-section")?.scrollIntoView({ behavior: "smooth" })}
+        >
+          우리 동네 매장 보기
+          <Icon icon={ArrowRight01Icon} size={18} />
+        </button>
+      </div>
+    </section>
+  )
+}
+
+// ───────── 관심 매장 하트 ─────────
+
+export function FavoriteButton({ store, className }: { store: Store; className?: string }) {
+  const { favorites } = useAppState()
+  const saved = favorites.includes(store.id)
+  return (
+    <button
+      type="button"
+      aria-label={`${store.name} 관심 매장 ${saved ? "해제" : "추가"}`}
+      aria-pressed={saved}
+      onClick={() => toggleFavorite(store.id)}
+      className={cx("grid place-items-center transition-colors hover:text-seal", saved ? "text-seal [&_path]:fill-current" : "text-ink3", className)}
+    >
+      <Icon icon={FavouriteIcon} size={20} />
+    </button>
+  )
+}
+
+// ───────── 가게 분류와 검색 ─────────
+
+export function StoreFilterBar({
+  filter,
+  query,
+  onFilter,
+  onQuery,
+  wide,
+}: {
+  filter: string
+  query: string
+  onFilter: (name: string) => void
+  onQuery: (text: string) => void
+  wide?: boolean
+}) {
+  return (
+    <div className={cx("flex gap-3", wide ? "items-center justify-between" : "flex-col")}>
+      <div
+        role="group"
+        aria-label="매장 분류"
+        className={cx("flex items-center gap-1.5", wide ? "flex-wrap" : "-mx-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
+      >
+        {STORE_FILTERS.map((f) => (
+          <button
+            key={f.name}
+            type="button"
+            onClick={() => onFilter(f.name)}
+            className={cx(
+              "shrink-0 rounded-full border whitespace-nowrap transition-colors",
+              wide ? "px-3.5 py-2 text-[13px]" : "px-4 py-2 text-[14px]",
+              filter === f.name ? "border-ink bg-ink text-white" : "border-line bg-card text-ink2",
+            )}
+          >
+            {f.name}
+          </button>
+        ))}
+      </div>
+      <label className={cx("flex shrink-0 items-center gap-2.5 border border-line bg-card text-ink3", wide ? "h-10 w-[260px] rounded-[10px] px-3" : "h-12 rounded-2xl px-4")}>
+        <Icon icon={Search01Icon} size={18} />
+        <input
+          aria-label="매장 또는 메뉴 검색"
+          placeholder="매장 이름, 메뉴 검색"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          className={cx("w-full min-w-0 bg-transparent text-ink outline-none placeholder:text-ink3", wide ? "text-[13px]" : "text-[16px]")}
+        />
+        {query && (
+          <button type="button" aria-label="검색어 지우기" className="text-[20px] leading-none" onClick={() => onQuery("")}>
+            ×
+          </button>
+        )}
+      </label>
     </div>
   )
 }
@@ -244,9 +430,15 @@ export function Shell({
             </span>
           )}
         </p>
-        <Link to="/" className="shrink-0 text-[14px] font-semibold text-ink3">
-          화면 바꾸기
-        </Link>
+        {role === "student" ? (
+          <Link to="/o" aria-label="사장님 관리" className="grid size-10 shrink-0 place-items-center rounded-xl text-ink2 ring-1 ring-line ring-inset">
+            <Icon icon={Settings01Icon} size={20} />
+          </Link>
+        ) : (
+          <Link to="/s" className="shrink-0 text-[14px] font-semibold text-ink3">
+            학생 화면
+          </Link>
+        )}
       </header>
 
       <main className={cx("animate-rise", tabs ? "pb-[calc(84px+env(safe-area-inset-bottom))]" : "pb-10")}>{children}</main>
