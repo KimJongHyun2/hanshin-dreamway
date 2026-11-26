@@ -16,7 +16,7 @@ import {
 import { useRecommendation } from "@/lib/recommend"
 import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Notification01Icon, Route01Icon, StampIcon, Store04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
-import { Btn, Card, Carousel, Chevron, FavoriteButton, Hero, Icon, Seal, SectionTitle, Shell, Steam, StoreFilterBar, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
+import { Btn, Card, Chevron, FavoriteButton, Hero, Icon, Seal, SectionTitle, Shell, Steam, StoreFilterBar, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
 
 // 넓은 화면 위쪽 메뉴와 같은 순서, 같은 이름(줄인 말)이다
 const tabs = [
@@ -128,33 +128,29 @@ export function StudentHome() {
             <p className="mt-4 rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">검색 결과가 없어요. 다른 매장 이름이나 메뉴로 다시 찾아보세요.</p>
           )}
         </div>
-        <Carousel label="참여 가게">
+        <ul aria-label="참여 가게" className="grid grid-cols-2 gap-x-3 gap-y-5 px-5">
           {shown.map((store) => (
-            <li key={store.id} className="relative w-[68%] max-w-[260px] shrink-0 snap-start">
-              <FavoriteButton store={store} className="absolute top-3 left-3 z-10 size-9 rounded-full bg-card/80 backdrop-blur" />
-              <Link
-                to={`/s/store/${store.id}`}
-                draggable={false}
-                className="block overflow-hidden rounded-3xl bg-card transition-opacity active:opacity-70"
-              >
-                <div className="relative">
-                  <Thumb store={store} className="h-32 w-full" size={36} logo />
+            <li key={store.id} className="relative min-w-0">
+              <FavoriteButton store={store} className="absolute top-2 left-2 z-10 size-9 rounded-full bg-card/80 backdrop-blur" />
+              <Link to={`/s/store/${store.id}`} className="block h-full overflow-hidden rounded-3xl bg-card ring-1 ring-line transition-opacity active:opacity-70">
+                <div className="relative border-b border-line">
+                  <Thumb store={store} className="h-[108px] w-full" size={32} logo />
                   {got.has(store.id) && (
-                    <span className="absolute top-3 right-3 flex h-7 items-center gap-1 rounded-full bg-leaf pr-2.5 pl-2 text-[12px] font-bold text-white">
-                      <Icon icon={Tick02Icon} size={14} />
+                    <span className="absolute top-2.5 right-2.5 flex h-6 items-center gap-0.5 rounded-full bg-leaf pr-2 pl-1.5 text-[11px] font-bold text-white">
+                      <Icon icon={Tick02Icon} size={13} />
                       도장
                     </span>
                   )}
                 </div>
-                <div className="p-4">
-                  <p className="truncate text-[17px] font-bold">{store.name}</p>
-                  <p className="mt-0.5 truncate text-[14px] text-ink3">{store.category}</p>
-                  <p className="mt-2 truncate text-[14px] text-ink2">{store.tagline}</p>
+                <div className="px-3.5 pt-3 pb-4">
+                  <p className="truncate text-[12px] font-semibold text-ink3">{store.category}</p>
+                  <p className="mt-0.5 truncate text-[16px] font-bold">{store.name}</p>
+                  <p className="mt-1 truncate text-[13px] text-ink2">{store.tagline}</p>
                 </div>
               </Link>
             </li>
           ))}
-        </Carousel>
+        </ul>
       </section>
 
       {/* 소식 */}
