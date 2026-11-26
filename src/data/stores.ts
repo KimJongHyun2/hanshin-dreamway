@@ -27,6 +27,12 @@ export type Store = {
   name: string
   category: string
   tagline: string
+  /** 가게마다 정해 둔 색 (교수님 웹과 같은 값). 넓은 화면의 가게 카드와 가게 화면에 씁니다 */
+  color: string
+  /** 가게 그림 로고 (교수님 웹에서 가져옴, public/ 아래) */
+  logo?: string
+  /** 메뉴판 위에 적는 주문 안내 (교수님 웹과 같은 내용) */
+  menuNotes?: string[]
   /** 사진이 없을 때 쓰는 그림 */
   emoji: string
   /** 사진 경로 (public/ 아래) */
@@ -60,8 +66,10 @@ export type Store = {
 const BASE: Store[] = [
   {
     id: "janggeum",
+    color: "#A77B27",
+    logo: "images/logos/janggeum-2000-20261124-transparent.webp",
     photo: "images/stores/janggeum.webp",
-    name: "장금이네",
+    name: "장금이네 순대국",
     category: "순대국",
     tagline: "따뜻한 한 끼가 생각나는 날",
     emoji: "🍲",
@@ -70,18 +78,29 @@ const BASE: Store[] = [
   },
   {
     id: "terirose",
+    color: "#BA5778",
+    logo: "images/logos/terirose-20261122-transparent.webp",
     photo: "images/sample/terirose.jpg",
     photoIsSample: true,
     name: "테리로제",
-    category: "로제 파스타",
+    category: "로제 떡볶이, 파스타, 닭강정",
     tagline: "오늘의 식탁에 더하는 로제빛",
     emoji: "🍝",
     stampCode: "TR27",
+    menuNotes: [
+      "떡 선택: 밀떡 · 쌀떡 · 후루룩누들밀떡",
+      "맵기 선택: 순한맛 · 보통맛 · 조금매운맛 · 보통매운맛 · 아주매운맛",
+      "1–2인 떡볶이 분모자만 변경 시 3,000원 추가",
+      "국물·짜장 떡볶이 어묵만 변경 시 1,000원 추가",
+      "떡볶이 세트 주문 시 파스타로 변경 가능",
+    ],
     menus: [{ name: "로제 파스타" }],
     menusAreSample: true,
   },
   {
     id: "yusin",
+    color: "#AE453D",
+    logo: "images/logos/yusin-20261122-transparent.webp",
     photo: "images/sample/yusin.jpg",
     photoIsSample: true,
     name: "유신이네",
@@ -94,6 +113,8 @@ const BASE: Store[] = [
   },
   {
     id: "nanuri",
+    color: "#365C8D",
+    logo: "images/logos/nanuri-20261123-transparent.webp",
     photo: "images/sample/nanuri.jpg",
     photoIsSample: true,
     name: "나누리",
@@ -106,6 +127,8 @@ const BASE: Store[] = [
   },
   {
     id: "yangsan",
+    color: "#256D55",
+    logo: "images/logos/yangsan-20261117-transparent.webp",
     photo: "images/stores/yangsan.webp",
     name: "양산골",
     category: "주점",
@@ -116,6 +139,8 @@ const BASE: Store[] = [
   },
   {
     id: "jjimdak",
+    color: "#CA633A",
+    logo: "images/logos/jjimdak-20261119-transparent.webp",
     photo: "images/sample/jjimdak.jpg",
     photoIsSample: true,
     name: "내가 찜한 닭",
@@ -127,7 +152,11 @@ const BASE: Store[] = [
   },
 ]
 
-export const STORES: Store[] = BASE.map((s) => ({ ...s, ...FROM_WEB[s.id] }))
+// 교수님 웹에서 메뉴를 가져온 가게는 더 이상 예시 메뉴가 아니다
+export const STORES: Store[] = BASE.map((s) => {
+  const web = FROM_WEB[s.id]
+  return { ...s, ...web, ...(web?.menus?.length ? { menusAreSample: false } : {}) }
+})
 
 // 순서는 날마다 한 칸씩 돌아갑니다. 어느 매장도 늘 첫 번째거나 마지막이 아니게 하려는 것입니다.
 export function rotateForToday<T>(list: T[], now = new Date()): T[] {
@@ -140,4 +169,22 @@ export function rotateForToday<T>(list: T[], now = new Date()): T[] {
 
 export function mapUrl(store: Store): string {
   return `https://map.kakao.com/link/search/${encodeURIComponent(store.address ?? `한신대학교 ${store.name}`)}`
+}
+
+// 홈의 가게 분류. 폰과 컴퓨터 화면이 같은 것을 씁니다 (교수님 웹과 같은 묶음).
+export const STORE_FILTERS: { name: string; ids?: string[] }[] = [
+  { name: "전체" },
+  { name: "든든한 한 끼", ids: ["janggeum", "terirose"] },
+  { name: "함께 먹는 메뉴", ids: ["yusin", "nanuri", "jjimdak"] },
+  { name: "모임하기 좋은 곳", ids: ["yangsan", "yusin", "nanuri"] },
+]
+
+/** 분류와 검색어(가게 이름, 종류, 메뉴 이름)로 가게를 거른다 */
+export function filterStores(stores: Store[], filter: string, query: string): Store[] {
+  const q = query.toLowerCase().replace(/\s/g, "")
+  const ids = STORE_FILTERS.find((f) => f.name === filter)?.ids
+  return stores.filter((s) => {
+    const text = [s.name, s.category, s.tagline, ...s.menus.map((m) => m.name)].join("").toLowerCase().replace(/\s/g, "")
+    return text.includes(q) && (!ids || ids.includes(s.id))
+  })
 }
