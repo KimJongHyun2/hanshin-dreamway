@@ -36,6 +36,8 @@ type State = {
   interest: Interest[]
   /** 문제 정의 보드 */
   findings: Finding[]
+  /** 관심 매장으로 담아 둔 가게 */
+  favorites: string[]
   /** 꿈길에 가입한 사람. 서버가 없어 이 기기에만 남는다 */
   member: { nick: string; at: number } | null
   /** 쿠오 키우기. fed = 먹이를 준 기록, wear = 지금 쓰고 있는 꾸미기 (머리 하나, 몸 하나) */
@@ -61,6 +63,7 @@ const SEED: State = {
     },
   ],
   findings: [],
+  favorites: [],
   member: null,
   kuo: { fed: [], wear: {} },
 }
@@ -222,6 +225,15 @@ export function removePost(id: string) {
 
 export function logInterest(storeId: string, kind: Interest["kind"]) {
   update((s) => ({ ...s, interest: [...s.interest, { storeId, kind, at: Date.now() }] }))
+}
+
+// ───────── 관심 매장 ─────────
+
+export function toggleFavorite(storeId: string) {
+  update((s) => ({
+    ...s,
+    favorites: s.favorites.includes(storeId) ? s.favorites.filter((id) => id !== storeId) : [...s.favorites, storeId],
+  }))
 }
 
 // ───────── 학생이 사장님께만 남기는 한마디 ─────────
