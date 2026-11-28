@@ -1,0 +1,127 @@
+// 가게 리뷰. 서버(Supabase)에만 있고 기기에는 저장하지 않는다. 테이블과 함수는 supabase/reviews.sql, reviews-media.sql, reviews-nick.sql.
+// 리뷰는 모두에게 보이고, 그 가게에서 도장을 받은 회원만 한 가게에 하나씩 쓸 수 있다.
+// 사진·동영상은 Supabase Storage(review-media)에 올리고 리뷰에는 경로만 적는다.
+
+import { useEffect, useState } from "react"
+
+import { useAccount } from "@/lib/state"
+import { supabase } from "@/lib/supabase"
+
+const BUCKET = "review-media"
+
+// 글은 300자까지 (서버는 2,000자까지 받지만 리뷰에 그만큼은 필요 없어서 앱에서 줄였다). 첨부 조건은 교수님 웹과 같은 값
+export const REVIEW_LIMITS = { nick: 10, body: 300, files: 5, imageMb: 5, videoMb: 30, totalMb: 50 }
+const TYPES: Record<string, { kind: "image" | "video"; ext: string }> = {
+  "image/jpeg": { kind: "image", ext: "jpg" },
+  "image/png": { kind: "image", ext: "png" },
+  "image/webp": { kind: "image", ext: "webp" },
+  "video/mp4": { kind: "video", ext: "mp4" },
+  "video/quicktime": { kind: "video", ext: "mov" },
+  "video/webm": { kind: "video", ext: "webm" },
+}
+export const REVIEW_ACCEPT = Object.keys(TYPES).join(",")
+
+/** path = 저장소 안의 경로, url = 화면에 보여 줄 주소 */
+export type Media = { path: string; kind: "image" | "video"; url: string }
+/** nick = 리뷰에 적은 공개 닉네임(가입할 때 닉네임과 달라도 된다), mine = 내가 쓴 것인지 */
+export type Review = { id: number; nick: string; body: string; media: Media[]; at: number; mine: boolean }
+
+/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-stamp = 이 가게 도장이 없음, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, failed = 서버에 닿지 못함 */
+export type SaveResult = "saved" | "bad-nick" | "no-stamp" | "no-profile" | "bad-body" | "bad-media" | "failed"
+
+type Row = { id: number; nick: string; body: string; media: { path: string; kind: "image" | "video" }[] | null; created_at: string; mine: boolean }
+
+/** 올릴 수 없는 파일이면 그 이유를, 괜찮으면 null을 돌려준다. kept = 이미 붙어 있는 첨부 수 */
+export function checkFiles(files: File[], kept: number): string | null {
+  const mb = (n: number) => n * 1024 * 1024
+  if (files.length + kept > REVIEW_LIMITS.files) return `사진·동영상은 합쳐서 ${REVIEW_LIMITS.files}개까지 올릴 수 있어요`
+  for (const f of files) {
+    const type = TYPES[f.type]
+    if (!type) return "사진은 JPG·PNG·WebP, 동영상은 MP4·MOV·WebM만 올릴 수 있어요"
+    if (type.kind === "image" && f.size > mb(REVIEW_LIMITS.imageMb)) return `사진은 한 장에 ${REVIEW_LIMITS.imageMb}MB까지 올릴 수 있어요`
+    if (type.kind === "video" && f.size > mb(REVIEW_LIMITS.videoMb)) return `동영상은 하나에 ${REVIEW_LIMITS.videoMb}MB까지 올릴 수 있어요`
+  }
+  if (files.reduce((sum, f) => sum + f.size, 0) > mb(REVIEW_LIMITS.totalMb)) return `한 번에 ${REVIEW_LIMITS.totalMb}MB까지 올릴 수 있어요`
+  return null
+}
+
+/** reviews가 null이면 아직 불러오는 중이다. */
+export function useReviews(storeId: string) {
+  const { ready, userId } = useAccount()
+  const [reviews, setReviews] = useState<Review[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [round, setRound] = useState(0)
+
+  // 가게가 바뀌거나, 로그인 상태가 바뀌거나(내 리뷰 표시가 달라진다), 내가 쓰거나 지운 뒤에 다시 불러온다
+  useEffect(() => {
+    const db = supabase
+    if (!db || !ready) return
+    let gone = false
+    void db.rpc("list_reviews", { p_store: storeId }).then(({ data, error }) => {
+      if (gone) return
+      setFailed(error != null)
+      if (error) return
+      setReviews(
+        (data as Row[]).map((r) => ({
+          id: r.id,
+          nick: r.nick,
+          body: r.body,
+          media: (r.media ?? []).map((m) => ({ ...m, url: db.storage.from(BUCKET).getPublicUrl(m.path).data.publicUrl })),
+          at: Date.parse(r.created_at),
+          mine: r.mine,
+        })),
+      )
+    })
+    return () => {
+      gone = true
+    }
+  }, [storeId, ready, userId, round])
+
+  const reload = () => setRound((n) => n + 1)
+  const mine = reviews?.find((r) => r.mine)
+
+  /** keep = 이미 올라가 있는 첨부 가운데 남길 것, files = 새로 올릴 파일 */
+  const save = async (nick: string, body: string, keep: Media[], files: File[]): Promise<SaveResult> => {
+    if (!supabase || !userId) return "failed"
+    const store = supabase.storage.from(BUCKET)
+    const added: { path: string; kind: "image" | "video" }[] = []
+    const undo = () => (added.length ? store.remove(added.map((m) => m.path)) : null)
+
+    for (const file of files) {
+      const type = TYPES[file.type]
+      if (!type) return "bad-media"
+      const path = `${userId}/${storeId}/${crypto.randomUUID()}.${type.ext}`
+      const { error } = await store.upload(path, file, { contentType: file.type })
+      if (error) {
+        await undo()
+        return "failed"
+      }
+      added.push({ path, kind: type.kind })
+    }
+
+    const media = [...keep.map(({ path, kind }) => ({ path, kind })), ...added]
+    const { data, error } = await supabase.rpc("save_review", { p_store: storeId, p_nick: nick, p_body: body, p_media: media })
+    if (error || data !== "saved") {
+      // 리뷰가 올라가지 않았으면 방금 올린 파일도 남기지 않는다
+      await undo()
+      return error ? "failed" : (data as SaveResult)
+    }
+    // 고치면서 뺀 첨부는 저장소에서도 지운다
+    const dropped = (mine?.media ?? []).filter((m) => !keep.some((k) => k.path === m.path)).map((m) => m.path)
+    if (dropped.length) await store.remove(dropped)
+    reload()
+    return "saved"
+  }
+
+  const remove = async (): Promise<boolean> => {
+    if (!supabase) return false
+    const paths = (mine?.media ?? []).map((m) => m.path)
+    const { error } = await supabase.rpc("delete_review", { p_store: storeId })
+    if (error) return false
+    if (paths.length) await supabase.storage.from(BUCKET).remove(paths)
+    reload()
+    return true
+  }
+
+  return { reviews, mine, failed, reload, save, remove }
+}
