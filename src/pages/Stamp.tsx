@@ -15,6 +15,7 @@ export function StampStory() {
   const { stamps } = useAppState()
   const [page, setPage] = useState(0)
   const [result, setResult] = useState<StampResult | null>(null)
+  const [busy, setBusy] = useState(false)
 
   const code = (params.get("code") ?? "").trim().toUpperCase()
   const valid = Boolean(store && code === store.stampCode)
@@ -34,7 +35,14 @@ export function StampStory() {
   const stampedToday = stamps.some((x) => x.storeId === store.id && dayKey(x.at) === dayKey())
   const image = store.storyImage ?? store.photo
 
-  const take = () => setResult(addStamp(store.id))
+  const take = async () => {
+    setBusy(true)
+    const got = await addStamp(store.id, code)
+    setBusy(false)
+    if (got === "added" || got === "completed") setResult(got)
+    else if (got === "bad-code") toast("이 QR로는 도장을 찍을 수 없어요")
+    else if (got === "failed") toast("도장을 찍지 못했어요. 잠시 뒤에 다시 눌러 주세요")
+  }
 
   return (
     <div className="relative mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-ink text-white">
@@ -102,7 +110,7 @@ export function StampStory() {
                 </Btn>
               )}
               {last ? (
-                <Btn tone="leaf" size="lg" className="flex-1" onClick={take}>
+                <Btn tone="leaf" size="lg" className="flex-1" disabled={busy} onClick={take}>
                   도장 받기
                 </Btn>
               ) : (

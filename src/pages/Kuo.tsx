@@ -186,15 +186,15 @@ export function StudentKuo() {
       {!member && !adminTest && (
         <form onSubmit={join} className="mt-3 rounded-3xl bg-[#4b2e91] p-5 text-white">
           <p className="text-[18px] font-bold">꿈길에 가입하면 과잠을 드려요</p>
-          <p className="mt-1 text-[14px] text-white/75">별명만 정하면 끝이에요. 쿠오가 바로 과잠을 입어요.</p>
+          <p className="mt-1 text-[14px] text-white/75">닉네임만 정하면 끝이에요. 쿠오가 바로 과잠을 입어요.</p>
           <div className="mt-4 flex gap-2">
             <input
               value={nick}
               onChange={(e) => setNick(e.target.value)}
               maxLength={10}
               autoComplete="off"
-              aria-label="별명"
-              placeholder="별명"
+              aria-label="닉네임"
+              placeholder="닉네임"
               className={cx(fieldClass, "min-w-0 flex-1 text-ink")}
             />
             <Btn type="submit" tone="line" disabled={!nick.trim()}>
