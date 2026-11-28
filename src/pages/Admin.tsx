@@ -3,10 +3,12 @@ import { Link, Outlet } from "react-router-dom"
 import { QRCodeSVG } from "qrcode.react"
 
 import type { Store } from "@/data/stores"
+import { useAdminOverview } from "@/lib/admin"
 import {
   addFinding,
   removeFinding,
   resetAll,
+  serverOn,
   setFindingState,
   useAppState,
   useStores,
@@ -16,7 +18,7 @@ import {
 import { stampUrl } from "@/pages/Owner"
 import { Analytics01Icon, QrCodeIcon, Search01Icon } from "@hugeicons/core-free-icons"
 
-import { Btn, Card, SectionTitle, Shell, cx, fieldClass, toast } from "@/ui"
+import { Btn, Card, SectionTitle, Shell, cx, dateTime, fieldClass, toast } from "@/ui"
 
 const tabs = [
   { to: "/a", label: "현황", icon: Analytics01Icon, end: true },
@@ -45,20 +47,30 @@ const required: { label: string; filled: (s: Store) => boolean }[] = [
 
 export function AdminOverview() {
   const stores = useStores()
-  const { stamps, feedback, posts } = useAppState()
-  const counts = stores.map((s) => ({ store: s, n: stamps.filter((x) => x.storeId === s.id).length }))
+  const local = useAppState()
+  const server = useAdminOverview()
+  // 서버가 연결되어 있으면 서버에 모인 전체 기록을, 아니면 이 기기에 쌓인 기록을 센다
+  const data = serverOn && server && server !== "failed" ? server : null
+  const stat = (id: string) => data?.stores.find((x) => x.store_id === id)
+  const counts = stores.map((s) => ({ store: s, n: data ? (stat(s.id)?.stamps ?? 0) : local.stamps.filter((x) => x.storeId === s.id).length }))
   const max = Math.max(1, ...counts.map((c) => c.n))
-  const total = stamps.length
+  const total = counts.reduce((sum, c) => sum + c.n, 0)
   const least = [...counts].sort((a, b) => a.n - b.n)[0]
+  const feedback = data ? data.feedback.map((f) => ({ id: String(f.id), storeId: f.store_id, body: f.body, at: Date.parse(f.at) })) : local.feedback
+
+  if (serverOn && !data)
+    return <p className="px-6 pt-8 text-[15px] text-ink3">{server === "failed" ? "현황을 불러오지 못했어요. 새로고침해 주세요." : "불러오는 중이에요"}</p>
 
   return (
     <div className="space-y-8 px-5 pt-6">
       <section>
-        <SectionTitle aside="이 기기에 쌓인 기록 기준">방문 인증</SectionTitle>
+        <SectionTitle aside={data ? "서버에 모인 전체 기록" : "이 기기에 쌓인 기록 기준"}>방문 인증</SectionTitle>
         <div className="grid grid-cols-3 gap-2">
+          {data && <Stat label="회원" value={data.members} />}
           <Stat label="도장" value={total} />
-          <Stat label="한마디" value={feedback.length} />
-          <Stat label="매장 소식" value={posts.filter((p) => p.storeId).length} />
+          {data && <Stat label="리뷰" value={data.stores.reduce((sum, x) => sum + x.reviews, 0)} />}
+          {!data && <Stat label="한마디" value={feedback.length} />}
+          {!data && <Stat label="매장 소식" value={local.posts.filter((p) => p.storeId).length} />}
         </div>
         <Card className="mt-2">
           <ul className="space-y-3">
@@ -78,6 +90,59 @@ export function AdminOverview() {
               : `가장 적은 곳은 ${least.store.name} (${least.n}건, 전체의 ${Math.round((least.n / total) * 100)}%). 한두 곳에만 몰리지 않는지 봅니다.`}
           </p>
         </Card>
+      </section>
+
+      {data && (
+        <section>
+          <SectionTitle aside="최근 7일">가게별 관심</SectionTitle>
+          <Card className="overflow-x-auto p-0!">
+            <table className="w-full min-w-[400px] text-right text-[14px] tabular-nums">
+              <thead className="text-[12px] text-ink3">
+                <tr className="border-b border-line">
+                  <th scope="col" className="px-4 py-3 text-left font-semibold">가게</th>
+                  <th scope="col" className="px-2 py-3 font-semibold">살펴봄</th>
+                  <th scope="col" className="px-2 py-3 font-semibold">길찾기</th>
+                  <th scope="col" className="px-2 py-3 font-semibold">도장</th>
+                  <th scope="col" className="px-2 py-3 font-semibold">다녀간 사람</th>
+                  <th scope="col" className="py-3 pr-4 pl-2 font-semibold">리뷰</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {stores.map((store) => {
+                  const x = stat(store.id)
+                  return (
+                    <tr key={store.id}>
+                      <th scope="row" className="px-4 py-3 text-left font-semibold">{store.name}</th>
+                      <td className="px-2 py-3">{x?.views_week ?? 0}</td>
+                      <td className="px-2 py-3">{x?.maps_week ?? 0}</td>
+                      <td className="px-2 py-3">{x?.stamps_week ?? 0}</td>
+                      <td className="px-2 py-3">{x?.visitors ?? 0}</td>
+                      <td className="py-3 pr-4 pl-2">{x?.reviews ?? 0}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </Card>
+          <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink3">살펴봄·길찾기·도장은 최근 7일, 다녀간 사람과 리뷰는 전체 기간입니다.</p>
+        </section>
+      )}
+
+      <section>
+        <SectionTitle aside="공개되지 않아요">학생들이 남긴 한마디</SectionTitle>
+        {feedback.length > 0 ? (
+          <ul className="space-y-2">
+            {feedback.map((f) => (
+              <li key={f.id} className="rounded-2xl bg-card p-4">
+                <p className="text-[13px] font-semibold text-ink2">{stores.find((s) => s.id === f.storeId)?.name}</p>
+                <p className="mt-1 text-[16px] leading-relaxed break-words">{f.body}</p>
+                <p className="mt-1 text-[13px] text-ink3">{dateTime.format(f.at)}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">아직 없습니다.</p>
+        )}
       </section>
 
       <section>

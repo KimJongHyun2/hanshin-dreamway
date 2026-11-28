@@ -3,10 +3,12 @@ import { Link, Navigate, Outlet, useOutletContext, useParams } from "react-route
 import { QRCodeSVG } from "qrcode.react"
 
 import type { MenuItem, Store } from "@/data/stores"
+import { useStoreOverview } from "@/lib/admin"
 import {
   addPost,
   removePost,
   saveStoreEdit,
+  serverOn,
   setStatus,
   todayStatus,
   useAppState,
@@ -23,7 +25,7 @@ export function stampUrl(store: Store) {
   return `${window.location.origin}${window.location.pathname}#/stamp/${store.id}?code=${store.stampCode}`
 }
 
-// ───────── 어느 가게인지 고르기 (지금은 잠금 없음) ─────────
+// ───────── 어느 가게인지 고르기 (운영진에게만 보인다. 사장님은 자기 가게로 바로 간다) ─────────
 
 export function OwnerPick() {
   const stores = useStores()
@@ -87,19 +89,23 @@ export function OwnerToday() {
   const inThisWeek = (at: number) => at >= now - WEEK
   const inLastWeek = (at: number) => at >= now - 2 * WEEK && at < now - WEEK
 
+  // 서버가 연결되어 있으면 서버에 모인 이 가게의 전체 기록을, 아니면 이 기기에 쌓인 기록을 센다
+  const server = useStoreOverview(store.id)
+  const live = serverOn && server && server !== "failed" ? server : null
   const mine = interest.filter((x) => x.storeId === store.id)
   const myStamps = stamps.filter((x) => x.storeId === store.id)
-  const views = mine.filter((x) => x.kind === "view" && inThisWeek(x.at)).length
-  const maps = mine.filter((x) => x.kind === "map" && inThisWeek(x.at)).length
-  const visits = myStamps.filter((x) => inThisWeek(x.at)).length
+  const views = live ? live.views : mine.filter((x) => x.kind === "view" && inThisWeek(x.at)).length
+  const maps = live ? live.maps : mine.filter((x) => x.kind === "map" && inThisWeek(x.at)).length
+  const visits = live ? live.visits : myStamps.filter((x) => inThisWeek(x.at)).length
   const total = views + maps + visits
-  const lastTotal =
-    mine.filter((x) => inLastWeek(x.at)).length + myStamps.filter((x) => inLastWeek(x.at)).length
+  const lastTotal = live ? live.last_total : mine.filter((x) => inLastWeek(x.at)).length + myStamps.filter((x) => inLastWeek(x.at)).length
   // 다른 가게에 먼저 들렀다가 이 가게에 온 경우
-  const viaOthers = myStamps.filter((m) => inThisWeek(m.at) && stamps.some((o) => o.storeId !== store.id && o.at < m.at)).length
+  const viaOthers = live
+    ? live.via_others
+    : myStamps.filter((m) => inThisWeek(m.at) && stamps.some((o) => o.storeId !== store.id && o.at < m.at)).length
 
   const myPosts = posts.filter((p) => p.storeId === store.id)
-  const myFeedback = feedback.filter((f) => f.storeId === store.id)
+  const myFeedback = live ? live.feedback.map((f) => ({ id: String(f.id), body: f.body, at: Date.parse(f.at) })) : feedback.filter((f) => f.storeId === store.id)
   const closedToday = todayStatus(status, store.id) === "closed"
 
   const headline =
@@ -149,7 +155,7 @@ export function OwnerToday() {
           )}
         </Card>
         <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink3">
-          우리 가게 기록만 보여요. 지금은 시험판이라 이 기기에 쌓인 기록만 셉니다.
+          {live ? "우리 가게 기록만 보여요." : serverOn ? (server === "failed" ? "기록을 불러오지 못했어요." : "불러오는 중이에요") : "우리 가게 기록만 보여요. 서버가 연결되지 않아 이 기기에 쌓인 기록만 셉니다."}
         </p>
       </section>
 
