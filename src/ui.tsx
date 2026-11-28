@@ -1,13 +1,13 @@
 // 공통 부품. 화면 세 종류(학생·사장님·운영팀)가 같이 씁니다.
 // 원칙: 회색 바탕 위 흰 면, 그림자 없음, 강조색 하나, 그림 대신 선 아이콘.
 
-import { useRef, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from "react"
 import { Link, NavLink } from "react-router-dom"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
-import { ArrowRight01Icon, FavouriteIcon, Leaf01Icon, Search01Icon, Settings01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowRight01Icon, FavouriteIcon, Leaf01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { STORES, STORE_FILTERS, type Store } from "@/data/stores"
-import { toggleFavorite, useAppState, type Role } from "@/lib/state"
+import { serverOn, signOut, toggleFavorite, useAccount, useAppState, type Role } from "@/lib/state"
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ")
@@ -156,11 +156,13 @@ export function Thumb({
 
 /** 음식 사진 위로 오르는 김. 부모에 relative와 overflow-hidden이 있어야 한다. */
 export function Steam() {
+  // 흐릿한 흰 덩어리 셋이 시간차를 두고 올라간다. 움직임을 줄여 달라고 한 기기에서는 보이지 않는다
+  const puff = "absolute -bottom-[10%] h-3/4 w-[26%] animate-steam rounded-full bg-[radial-gradient(closest-side,rgb(255_255_255/0.6),transparent)] opacity-0 blur-md"
   return (
-    <div aria-hidden className="steam">
-      <i />
-      <i />
-      <i />
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden motion-reduce:hidden">
+      <i className={cx(puff, "left-[18%]")} />
+      <i className={cx(puff, "left-[40%] [animation-delay:1.7s] [animation-duration:6s]")} />
+      <i className={cx(puff, "left-[60%] [animation-delay:3.1s] [animation-duration:5.5s]")} />
     </div>
   )
 }
@@ -236,10 +238,11 @@ export function Seal({
 
 const HERO_ART = "images/neighborhood.webp"
 
-export function Hero({ wide }: { wide?: boolean }) {
+/** flat = 넘어가는 그림(pages/HeroSlides.tsx) 안에 한 장으로 들어갈 때. 테두리와 둥근 모서리 없이 자리를 꽉 채운다 */
+export function Hero({ wide, flat }: { wide?: boolean; flat?: boolean }) {
   if (!wide) {
     return (
-      <section className="relative h-[116px] overflow-hidden rounded-3xl border border-line bg-[#f4f0e6]">
+      <section className={cx("relative overflow-hidden bg-[#f4f0e6]", flat ? "h-full" : "h-[116px] rounded-3xl border border-line")}>
         <img src={HERO_ART} alt="" draggable={false} className="absolute inset-y-0 right-0 h-full w-[64%] object-cover object-[62%_58%]" />
         <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,#f4f0e6_0%,#f4f0e6_40%,#f4f0e6a0_56%,transparent_74%)]" />
         <div className="relative flex h-full flex-col justify-center px-5">
@@ -256,7 +259,7 @@ export function Hero({ wide }: { wide?: boolean }) {
     )
   }
   return (
-    <section className="relative min-h-[350px] overflow-hidden rounded-[22px] border border-line bg-[#edeedd] px-12 py-11">
+    <section className={cx("relative overflow-hidden bg-[#edeedd] px-12 py-11", flat ? "h-full" : "min-h-[350px] rounded-[22px] border border-line")}>
       <div aria-hidden className="absolute inset-0">
         <img src={HERO_ART} alt="" draggable={false} className="size-full object-cover object-[center_59%] opacity-95" />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,#f4f0e6_0%,#f4f0e6ee_22%,#f4f0e6a0_38%,transparent_58%)]" />
@@ -405,6 +408,114 @@ export function Toasts() {
 
 const roleChip: Record<Role, string | null> = { student: null, owner: "사장님", admin: "운영팀" }
 
+// ───────── 위쪽 메뉴의 내 계정 자리 ─────────
+
+/** 닉네임 첫 글자를 넣은 동그라미 */
+export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+  return (
+    <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-leaf-soft font-bold text-leaf-deep" style={{ width: size, height: size, fontSize: size * 0.42 }}>
+      {name.trim().charAt(0)}
+    </span>
+  )
+}
+
+/**
+ * 로그인하지 않았으면 "로그인", 로그인했으면 동그라미(와 닉네임).
+ * 넓은 화면에서는 누르면 작은 메뉴가 펼쳐지고, compact(폰)에서는 동그라미만 보이고 누르면 마이페이지로 간다.
+ */
+export function AccountMenu({ compact }: { compact?: boolean }) {
+  const account = useAccount()
+  const { member } = useAppState()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+
+  // 메뉴 밖을 누르거나 Esc를 누르면 닫는다
+  useEffect(() => {
+    if (!open) return
+    const out = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    document.addEventListener("pointerdown", out)
+    document.addEventListener("keydown", esc)
+    return () => {
+      document.removeEventListener("pointerdown", out)
+      document.removeEventListener("keydown", esc)
+    }
+  }, [open])
+
+  if (!serverOn) return null
+  if (!account.userId)
+    return (
+      <Link to="/s/me" className="shrink-0 rounded-[10px] px-2.5 py-2 text-[14px] font-semibold text-ink hover:text-leaf">
+        로그인
+      </Link>
+    )
+
+  const name = member?.nick ?? "회원"
+  if (compact)
+    return (
+      <Link to="/s/me" aria-label="마이페이지" className="shrink-0 rounded-full">
+        <Avatar name={name} size={36} />
+      </Link>
+    )
+
+  const item = "flex w-full items-center rounded-lg px-3 py-2.5 text-left text-[14px] text-ink hover:bg-wash"
+  return (
+    <div ref={box} className="relative shrink-0">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-[14px] font-semibold text-ink hover:bg-wash"
+      >
+        <Avatar name={name} />
+        <span className="max-w-[96px] truncate">{name}</span>
+        <Icon icon={ArrowDown01Icon} size={16} className={cx("text-ink3 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-full right-0 z-40 mt-2 w-52 rounded-2xl bg-card p-1.5 shadow-[0_8px_24px_#17352b1f] ring-1 ring-line">
+          <Link role="menuitem" to="/s/me" onClick={() => setOpen(false)} className={item}>
+            마이페이지
+          </Link>
+          <Link role="menuitem" to="/s/book" onClick={() => setOpen(false)} className={item}>
+            도장 수첩
+          </Link>
+          <Link role="menuitem" to="/s/saved" onClick={() => setOpen(false)} className={item}>
+            관심 매장
+          </Link>
+          {/* 아래 둘은 운영진·사장님 계정에만 보인다 */}
+          {account.admin && (
+            <Link role="menuitem" to="/a" onClick={() => setOpen(false)} className={item}>
+              운영진 화면
+            </Link>
+          )}
+          {account.ownerOf && (
+            <Link role="menuitem" to={`/o/${account.ownerOf}`} onClick={() => setOpen(false)} className={item}>
+              우리 가게 관리
+            </Link>
+          )}
+          <div className="my-1.5 h-px bg-line" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              signOut()
+            }}
+            className={cx(item, "text-ink2")}
+          >
+            로그아웃
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export type Tab = { to: string; label: string; icon: IconSvgElement; end?: boolean }
 
 export function Shell({
@@ -431,9 +542,9 @@ export function Shell({
           )}
         </p>
         {role === "student" ? (
-          <Link to="/o" aria-label="사장님 관리" className="grid size-10 shrink-0 place-items-center rounded-xl text-ink2 ring-1 ring-line ring-inset">
-            <Icon icon={Settings01Icon} size={20} />
-          </Link>
+          <span className="flex shrink-0 items-center gap-2">
+            <AccountMenu compact />
+          </span>
         ) : (
           <Link to="/s" className="shrink-0 text-[14px] font-semibold text-ink3">
             학생 화면

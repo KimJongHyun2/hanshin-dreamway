@@ -17,12 +17,12 @@ import {
   Navigation03Icon,
   Notification01Icon,
   Search01Icon,
-  Settings01Icon,
   Share08Icon,
   Store04Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons"
 
+import { MENU_BOOKS } from "@/data/menuBooks"
 import { STORES, filterStores, mapUrl, type MenuItem, type Store } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
 import {
@@ -30,6 +30,7 @@ import {
   firstStamps,
   kuoFoods,
   logInterest,
+  serverOn,
   todayStatus,
   toggleFavorite,
   useAppState,
@@ -38,8 +39,11 @@ import {
 } from "@/lib/state"
 import { useRecommendation } from "@/lib/recommend"
 import { useWeather } from "@/lib/weather"
+import { HeroSlides } from "@/pages/HeroSlides"
+import { MenuBook } from "@/pages/MenuBook"
 import { levelOf } from "@/pages/Kuo"
-import { FavoriteButton, Hero, Icon, Logo, Seal, StoreFilterBar, cx, dateOnly, dateTime, statusLabel, toast } from "@/ui"
+import { Reviews } from "@/pages/Reviews"
+import { AccountMenu, FavoriteButton, Icon, Logo, Seal, StoreFilterBar, cx, dateOnly, dateTime, statusLabel, toast } from "@/ui"
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`
 
@@ -109,13 +113,7 @@ export function DesktopLayout() {
               )
             })}
           </nav>
-          <Link
-            to="/o"
-            className="flex shrink-0 items-center gap-1.5 rounded-[10px] border border-line px-3.5 py-2 text-[13px] text-ink2 transition-colors hover:bg-leaf-soft hover:text-leaf"
-          >
-            <Icon icon={Settings01Icon} size={17} />
-            사장님 관리
-          </Link>
+          <AccountMenu />
         </div>
       </header>
 
@@ -139,12 +137,6 @@ export function DesktopLayout() {
           <br />
           <span className="text-ink3">매장의 최신 운영정보와 혜택 조건을 방문 전에 확인해 주세요.</span>
         </p>
-        <span className="ml-auto flex gap-5 text-[12px] text-ink3">
-          <Link to="/o" className="flex items-center gap-1 hover:text-leaf">
-            사장님 정보 관리
-            <Icon icon={ArrowUpRight01Icon} size={14} />
-          </Link>
-        </span>
       </footer>
     </div>
   )
@@ -192,7 +184,7 @@ export function DesktopHome() {
   const weather = useWeather()
   return (
     <>
-      <Hero wide />
+      <HeroSlides wide />
 
       <div className="flex items-center justify-between gap-5 border-b border-line px-1 py-6">
         <div className="flex items-center gap-4">
@@ -599,6 +591,8 @@ export function DesktopStore() {
     ["menus", "메뉴"],
     ["info", "이용 정보"],
     ["news", `매장 소식${news.length ? ` ${news.length}` : ""}`],
+    // 리뷰는 서버에만 있어서, 서버가 연결되지 않았으면 탭을 보여 주지 않는다
+    ...(serverOn ? [["reviews", "리뷰"]] : []),
   ]
 
   return (
@@ -712,7 +706,9 @@ export function DesktopStore() {
           {tab === "menus" && (
             <>
               <h2 className={h2}>메뉴</h2>
-              {s.menuNotes && s.menus.length > 0 && !s.menusAreSample && (
+              <MenuBook storeId={s.id} spread />
+              {/* 넓은 화면은 메뉴북이 두 쪽씩 잘 보여서, 메뉴북이 있는 가게는 아래 목록을 다시 보여 주지 않는다 (폰은 한 쪽씩이라 목록도 둔다) */}
+              {!MENU_BOOKS[s.id] && s.menuNotes && s.menus.length > 0 && !s.menusAreSample && (
                 <aside aria-label="주문 안내" className="mb-5 rounded-xl border border-line bg-wash px-5 py-4 text-[14px] leading-[1.8]">
                   <strong>주문 안내</strong>
                   <ul className="mt-2 list-disc pl-5">
@@ -722,7 +718,7 @@ export function DesktopStore() {
                   </ul>
                 </aside>
               )}
-              {s.menus.length ? (
+              {MENU_BOOKS[s.id] ? null : s.menus.length ? (
                 <MenuList menus={s.menus} sample={s.menusAreSample} />
               ) : (
                 <Empty title="메뉴를 준비하고 있어요" body="사장님이 확인한 메뉴와 가격을 등록하면 이곳에서 볼 수 있어요." />
@@ -766,6 +762,14 @@ export function DesktopStore() {
               ) : (
                 <Empty icon={<Icon icon={Notification01Icon} size={34} />} title="아직 올라온 소식이 없어요" body="사장님이 소식을 올리면 이곳에서 볼 수 있어요." />
               )}
+            </>
+          )}
+
+          {tab === "reviews" && (
+            <>
+              <h2 className={h2}>리뷰</h2>
+              <p className="mb-4 text-[13px] text-ink3">이 가게에서 도장을 받은 사람이 써요.</p>
+              <Reviews storeId={s.id} />
             </>
           )}
         </div>

@@ -8,15 +8,20 @@ import {
   findStoreByCode,
   firstStamps,
   kuoFoods,
+  serverOn,
   todayStatus,
   useAppState,
   useStore,
   useStores,
 } from "@/lib/state"
 import { useRecommendation } from "@/lib/recommend"
+import { AccountBanner } from "@/pages/Account"
+import { HeroSlides } from "@/pages/HeroSlides"
+import { MenuBook } from "@/pages/MenuBook"
+import { Reviews } from "@/pages/Reviews"
 import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Notification01Icon, Route01Icon, StampIcon, Store04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
-import { Btn, Card, Chevron, FavoriteButton, Hero, Icon, Seal, SectionTitle, Shell, Steam, StoreFilterBar, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
+import { Btn, Card, Chevron, FavoriteButton, Icon, Seal, SectionTitle, Shell, Steam, StoreFilterBar, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
 
 // 넓은 화면 위쪽 메뉴와 같은 순서, 같은 이름(줄인 말)이다
 const tabs = [
@@ -55,7 +60,8 @@ export function StudentHome() {
   return (
     <div className="pt-2">
       <div className="px-5">
-        <Hero />
+        <HeroSlides />
+        <AccountBanner />
       </div>
 
       {/* 오늘의 추천. 날씨에 맞는 메뉴가 있으면 그 메뉴, 없으면 날마다 돌아가는 가게 (lib/recommend.ts) */}
@@ -454,6 +460,7 @@ export function StudentStore() {
 
       <section className="mt-8">
         <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
+        <MenuBook storeId={store.id} />
         {store.menus.length > 0 ? (
           <Menu key={store.id} menus={store.menus} />
         ) : (
@@ -468,6 +475,14 @@ export function StudentStore() {
             사진 출처
           </Link>
         </p>
+      )}
+
+      {/* 리뷰는 서버에만 있어서, 서버가 연결되지 않았으면 칸을 보여 주지 않는다 */}
+      {serverOn && (
+        <section className="mt-8">
+          <SectionTitle aside="도장을 받은 사람이 써요">리뷰</SectionTitle>
+          <Reviews storeId={store.id} />
+        </section>
       )}
 
       <section className="mt-8">
