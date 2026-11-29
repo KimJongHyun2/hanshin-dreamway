@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react"
 
 import type { MenuItem, Store } from "@/data/stores"
 import { useStoreOverview } from "@/lib/admin"
+import { DailyStats } from "@/pages/Stats"
 import {
   addPost,
   removePost,
@@ -130,7 +131,8 @@ export function OwnerToday() {
   }
 
   return (
-    <div className="space-y-8 px-5 pt-6">
+    <div className="space-y-8 px-5 pt-6 min-[960px]:grid min-[960px]:grid-cols-2 min-[960px]:items-start min-[960px]:gap-6 min-[960px]:space-y-0">
+      {serverOn && <DailyStats storeId={store.id} className="min-[960px]:col-span-2" />}
       <section>
         <SectionTitle aside="최근 7일">학생들의 관심</SectionTitle>
         <Card>
@@ -265,7 +267,7 @@ export function OwnerInfo() {
   }
 
   return (
-    <form onSubmit={save} className="space-y-8 px-5 pt-6">
+    <form onSubmit={save} className="space-y-8 px-5 pt-6 min-[960px]:grid min-[960px]:grid-cols-2 min-[960px]:items-start min-[960px]:gap-6 min-[960px]:space-y-0">
       <section>
         <SectionTitle>가게 정보</SectionTitle>
         <div className="space-y-4">
@@ -320,7 +322,7 @@ export function OwnerInfo() {
         </Btn>
       </section>
 
-      <Btn type="submit" tone="leaf" size="lg" className="w-full">
+      <Btn type="submit" tone="leaf" size="lg" className="w-full min-[960px]:col-span-2 min-[960px]:w-60 min-[960px]:justify-self-end">
         저장하기
       </Btn>
     </form>
@@ -332,10 +334,10 @@ export function OwnerInfo() {
 export function OwnerQr() {
   const store = useOwnerStore()
   return (
-    <div className="px-5 pt-6 text-center">
+    <div className="px-5 pt-6 text-center min-[960px]:mx-5 min-[960px]:mt-6 min-[960px]:max-w-[440px] min-[960px]:rounded-3xl min-[960px]:bg-card min-[960px]:p-10">
       <h1 className="text-[24px] font-bold">학생에게 보여 주세요</h1>
       <p className="mt-2 text-[16px] text-ink2">폰 카메라로 찍으면 도장이 찍혀요.</p>
-      <div className="mx-auto mt-6 w-fit rounded-3xl bg-white p-5 ">
+      <div className="mx-auto mt-6 w-fit rounded-3xl bg-white p-5 min-[960px]:ring-1 min-[960px]:ring-line">
         <QRCodeSVG value={stampUrl(store)} size={232} level="M" title={`${store.name} 도장 QR`} />
       </div>
       <p className="mt-6 text-[15px] text-ink2">QR이 안 찍히면 이 코드를 불러 주세요</p>

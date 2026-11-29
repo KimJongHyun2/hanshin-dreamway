@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react"
 
 import type { Store } from "@/data/stores"
 import { useAdminOverview } from "@/lib/admin"
+import { DailyStats } from "@/pages/Stats"
 import {
   addFinding,
   removeFinding,
@@ -62,7 +63,8 @@ export function AdminOverview() {
     return <p className="px-6 pt-8 text-[15px] text-ink3">{server === "failed" ? "현황을 불러오지 못했어요. 새로고침해 주세요." : "불러오는 중이에요"}</p>
 
   return (
-    <div className="space-y-8 px-5 pt-6">
+    <div className="space-y-8 px-5 pt-6 min-[960px]:grid min-[960px]:grid-cols-2 min-[960px]:items-start min-[960px]:gap-6 min-[960px]:space-y-0">
+      {data && <DailyStats className="min-[960px]:col-span-2" />}
       <section>
         <SectionTitle aside={data ? "서버에 모인 전체 기록" : "이 기기에 쌓인 기록 기준"}>방문 인증</SectionTitle>
         <div className="grid grid-cols-3 gap-2">
@@ -93,7 +95,7 @@ export function AdminOverview() {
       </section>
 
       {data && (
-        <section>
+        <section className="min-[960px]:col-span-2 min-[960px]:order-last">
           <SectionTitle aside="최근 7일">가게별 관심</SectionTitle>
           <Card className="overflow-x-auto p-0!">
             <table className="w-full min-w-[400px] text-right text-[14px] tabular-nums">
@@ -217,7 +219,7 @@ export function AdminFindings() {
   }
 
   return (
-    <div className="space-y-8 px-5 pt-6">
+    <div className="space-y-8 px-5 pt-6 min-[960px]:grid min-[960px]:grid-cols-3 min-[960px]:items-start min-[960px]:gap-6 min-[960px]:space-y-0">
       <p className="rounded-2xl bg-card px-4 py-3 text-[14px] leading-relaxed text-ink2">
         새로 적는 것은 모두 가설로 들어갑니다. 근거(어느 매장, 몇 명)가 생겼을 때만 "확인됨"으로 옮기세요.
       </p>
@@ -313,7 +315,7 @@ export function AdminTools() {
         <Btn onClick={() => window.print()}>인쇄하기</Btn>
       </div>
 
-      <ul className="mt-5 grid grid-cols-2 gap-3">
+      <ul className="mt-5 grid grid-cols-2 gap-3 min-[960px]:grid-cols-3 print:grid-cols-2">
         {stores.map((store) => (
           <li key={store.id} className="flex break-inside-avoid flex-col items-center rounded-3xl bg-white p-4 text-center ring-1 ring-line">
             <p className="text-[12px] font-semibold text-leaf">한신꿈길 도장</p>

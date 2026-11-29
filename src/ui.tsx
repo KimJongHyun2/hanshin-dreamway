@@ -2,7 +2,7 @@
 // 원칙: 회색 바탕 위 흰 면, 그림자 없음, 강조색 하나, 그림 대신 선 아이콘.
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from "react"
-import { Link, NavLink } from "react-router-dom"
+import { Link, NavLink, useLocation } from "react-router-dom"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { ArrowDown01Icon, ArrowRight01Icon, FavouriteIcon, Leaf01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
@@ -529,6 +529,59 @@ export function Shell({
   tabs?: Tab[]
   children: ReactNode
 }) {
+  const wide = useIsDesktop()
+  const { pathname } = useLocation()
+  // 지금 보고 있는 탭의 이름. 넓은 화면에서 모든 화면이 같은 자리에서 시작하게 맨 위에 제목으로 둔다
+  const here = tabs?.filter((tab) => (tab.end ? pathname === tab.to : pathname.startsWith(tab.to))).sort((a, b) => b.to.length - a.to.length)[0]
+  // 사장님·운영팀 화면은 넓은 화면에서 왼쪽에 메뉴를 세우고 오른쪽을 넓게 쓴다. 폰에서는 아래 탭이 있는 기존 모양 그대로
+  if (wide && role !== "student")
+    return (
+      <div className="flex min-h-dvh bg-paper">
+        <aside className="no-print sticky top-0 flex h-dvh w-60 shrink-0 flex-col border-r border-line bg-card px-4 py-6">
+          <Link to="/s" aria-label="한신꿈길 홈" className="flex items-center gap-2 px-2">
+            <Logo size={32} />
+            <span className="text-[19px] font-extrabold tracking-[-0.05em]">한신꿈길</span>
+          </Link>
+          <p className="mt-7 px-2 text-[12px] font-semibold text-ink3">{roleChip[role]}</p>
+          <p className="mt-1 truncate px-2 text-[17px] font-bold">{role === "admin" ? "운영진 화면" : title}</p>
+          {tabs && (
+            <nav aria-label="메뉴" className="mt-5 flex flex-col gap-1">
+              {tabs.map((tab) => (
+                <NavLink
+                  key={tab.to}
+                  to={tab.to}
+                  end={tab.end}
+                  className={({ isActive }) =>
+                    cx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold transition-colors", isActive ? "bg-leaf-soft text-leaf-deep" : "text-ink2 hover:bg-wash")
+                  }
+                >
+                  <Icon icon={tab.icon} size={20} />
+                  {tab.label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
+          <div className="mt-auto flex flex-col gap-1 border-t border-line pt-4">
+            <Link to="/s" className="rounded-xl px-3 py-2.5 text-[14px] font-semibold text-ink2 hover:bg-wash">
+              학생 화면
+            </Link>
+            {serverOn && (
+              <button type="button" onClick={signOut} className="rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-ink3 hover:bg-wash">
+                로그아웃
+              </button>
+            )}
+          </div>
+        </aside>
+        <main className="animate-rise min-w-0 flex-1 pb-16">
+          {/* 어느 탭이든 제목과 내용이 같은 왼쪽 선, 같은 높이에서 시작한다 */}
+          <div className="mx-auto w-full max-w-[1080px] px-5 pt-10">
+            <h1 className="px-6 text-[28px] leading-tight font-bold">{here?.label ?? title}</h1>
+            {children}
+          </div>
+        </main>
+      </div>
+    )
+
   return (
     <div className="relative mx-auto min-h-dvh w-full max-w-[480px] bg-paper">
       <header className="no-print sticky top-0 z-30 flex h-[calc(52px+env(safe-area-inset-top))] items-center justify-between gap-3 bg-paper/90 px-5 pt-[env(safe-area-inset-top)] backdrop-blur-md">
