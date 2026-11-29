@@ -50,3 +50,25 @@ export function useStoreOverview(storeId: string): StoreOverview | null | "faile
 
   return data
 }
+
+/** 하루치 숫자. day = YYYY-MM-DD (한국 날짜) */
+export type DayStat = { day: string; views: number; maps: number; stamps: number; reviews: number }
+
+/** 최근 days일을 오래된 날부터. storeId가 null이면 여섯 가게 전체(운영진만). null = 불러오는 중, "failed" = 불러오지 못함 */
+export function useDailyStats(storeId: string | null, days: number): DayStat[] | null | "failed" {
+  const { ready, userId } = useAccount()
+  const [data, setData] = useState<DayStat[] | null | "failed">(null)
+
+  useEffect(() => {
+    if (!supabase || !ready || !userId) return
+    let gone = false
+    void supabase.rpc("daily_stats", { p_store: storeId, p_days: days }).then(({ data, error }) => {
+      if (!gone) setData(error ? "failed" : (data as DayStat[]))
+    })
+    return () => {
+      gone = true
+    }
+  }, [storeId, days, ready, userId])
+
+  return data
+}
