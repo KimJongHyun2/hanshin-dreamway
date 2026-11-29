@@ -9,7 +9,8 @@ import { Hero, Steam, cx } from "@/ui"
 // ───────── 홈 첫 화면의 넘어가는 그림 ─────────
 // 교수님 웹의 구성을 옮긴 것. 첫 장은 동네 그림(Hero), 그 뒤로 가게마다 한 장씩.
 // 보여 주기만 하는 그림이다. 넓은 화면의 "매장 둘러보기" 버튼만 가게 화면으로 간다.
-// 몇 초마다 저절로 넘어가고, 마우스를 올리거나 안쪽을 누르고 있는 동안, 다른 탭을 보는 동안에는 멈춘다.
+// 몇 초마다 저절로 계속 넘어간다. 멈추는 것은 일시정지 버튼을 눌렀을 때와 다른 탭을 보고 있을 때뿐이다.
+// 직접 넘기면(탭, 이전·다음, 밀기) 그 장에서 시간을 다시 센다.
 // 넓은 화면에는 아래에 가게 이름 탭과 이전·일시정지·다음이 있고, 폰에서는 얇은 배너에 점만 둔다 (손가락으로 넘긴다).
 
 export function HeroSlides({ wide }: { wide?: boolean }) {
@@ -22,14 +23,11 @@ export function HeroSlides({ wide }: { wide?: boolean }) {
 
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(true)
-  const [hover, setHover] = useState(false)
-  const [focus, setFocus] = useState(false)
   const [visible, setVisible] = useState(true)
-  const running = playing && !hover && !focus && visible
+  const running = playing && visible
 
-  // 움직임을 줄여 달라고 한 기기에서는 저절로 넘기지 않는다
+  // 다른 탭을 보고 있는 동안에는 넘기지 않는다
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false)
     const seen = () => setVisible(!document.hidden)
     seen()
     document.addEventListener("visibilitychange", seen)
@@ -74,10 +72,6 @@ export function HeroSlides({ wide }: { wide?: boolean }) {
       aria-roledescription="슬라이드 배너"
       style={{ "--accent": accent } as CSSProperties}
       className={cx("overflow-hidden border border-line bg-card", wide ? "rounded-[22px]" : "rounded-3xl")}
-      onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
-      onPointerLeave={() => setHover(false)}
-      onFocusCapture={() => setFocus(true)}
-      onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false)}
       onPointerDown={down}
       onPointerUp={up}
       onPointerCancel={() => (from.current = null)}

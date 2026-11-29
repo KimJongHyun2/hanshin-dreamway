@@ -2,8 +2,8 @@
 // 음식 그림은 public/images/home-hero/<가게 id>.webp 이고 npm run sync 로 다시 받습니다.
 // 가게 이름, 로고, 색은 여기 적지 않고 매장 정보(stores.ts)에서 가져옵니다.
 
-/** 한 장이 보이는 시간(초). 교수님 웹과 같은 값 */
-export const HERO_SECONDS = 6
+/** 한 장이 보이는 시간(초). 일곱 장이 한 바퀴 도는 데 49초 */
+export const HERO_SECONDS = 7
 
 export type HeroSlide = {
   /** 가게 id */
