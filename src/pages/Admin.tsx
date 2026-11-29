@@ -64,7 +64,7 @@ export function AdminOverview() {
 
   return (
     <div className="space-y-8 px-5 pt-6 min-[960px]:grid min-[960px]:grid-cols-2 min-[960px]:items-start min-[960px]:gap-6 min-[960px]:space-y-0">
-      {data && <DailyStats className="min-[960px]:col-span-2" />}
+      {data && <DailyStats pick={stores} className="min-[960px]:col-span-2" />}
       <section>
         <SectionTitle aside={data ? "서버에 모인 전체 기록" : "이 기기에 쌓인 기록 기준"}>방문 인증</SectionTitle>
         <div className="grid grid-cols-3 gap-2">

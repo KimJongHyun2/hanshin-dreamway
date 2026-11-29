@@ -1,10 +1,11 @@
 import { useState } from "react"
 
+import type { Store } from "@/data/stores"
 import { useDailyStats, type DayStat } from "@/lib/admin"
 import { cx } from "@/ui"
 
 // ───────── 날짜별 통계 그래프 ─────────
-// 운영진 화면(여섯 가게 전체)과 사장님 화면(자기 가게)에 같이 쓴다. 숫자는 서버에서 온다 (supabase/stats-daily.sql).
+// 운영진 화면(여섯 가게 전체, 가게를 골라 볼 수도 있다)과 사장님 화면(자기 가게)에 같이 쓴다. 숫자는 서버에서 온다 (supabase/stats-daily.sql).
 // 한 번에 한 가지(살펴봄·길찾기·도장·리뷰)만 막대로 보여 준다. 위에 오늘·어제·기간 합계, 아래에 하루하루의 막대.
 // 막대에 마우스를 올리거나 누르면 그날의 숫자가 뜬다. 화면을 읽어 주는 기기용으로 같은 내용의 표가 숨어 있다.
 
@@ -26,11 +27,13 @@ function niceMax(max: number) {
   return step * pow
 }
 
-export function DailyStats({ storeId, className }: { storeId?: string; className?: string }) {
+/** storeId를 주면 그 가게만(사장님 화면). pick을 주면 "전체"와 가게 이름으로 골라 볼 수 있다(운영진 화면) */
+export function DailyStats({ storeId, pick, className }: { storeId?: string; pick?: Store[]; className?: string }) {
+  const [chosen, setChosen] = useState<string | null>(null)
   const [days, setDays] = useState(14)
   const [metric, setMetric] = useState<Metric>(METRICS[0])
   const [picked, setPicked] = useState<number | null>(null)
-  const data = useDailyStats(storeId ?? null, days)
+  const data = useDailyStats(storeId ?? chosen, days)
 
   const rows: DayStat[] = data && data !== "failed" ? data : []
   const values = rows.map((r) => r[metric.key])
@@ -57,6 +60,18 @@ export function DailyStats({ storeId, className }: { storeId?: string; className
       </div>
 
       <div className="rounded-3xl bg-card p-5">
+        {pick && (
+          <div role="group" aria-label="볼 가게" className="mb-3 flex flex-wrap gap-1 border-b border-line pb-3">
+            <button type="button" aria-pressed={chosen == null} onClick={() => setChosen(null)} className={chip(chosen == null)}>
+              전체
+            </button>
+            {pick.map((s) => (
+              <button key={s.id} type="button" aria-pressed={chosen === s.id} onClick={() => setChosen(s.id)} className={chip(chosen === s.id)}>
+                {s.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="group" aria-label="볼 항목" className="flex flex-wrap gap-1">
           {METRICS.map((m) => (
             <button key={m.key} type="button" aria-pressed={metric.key === m.key} onClick={() => setMetric(m)} className={chip(metric.key === m.key)}>
