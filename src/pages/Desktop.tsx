@@ -22,8 +22,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons"
 
-import { MENU_BOOKS } from "@/data/menuBooks"
-import { STORES, filterStores, mapUrl, type MenuItem, type Store } from "@/data/stores"
+import { STORES, favoritesFirst, filterStores, mapUrl, type MenuItem, type Store } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
 import {
   addFeedback,
@@ -42,7 +41,9 @@ import { useWeather } from "@/lib/weather"
 import { HeroSlides } from "@/pages/HeroSlides"
 import { MenuBook } from "@/pages/MenuBook"
 import { levelOf } from "@/pages/Kuo"
-import { Reviews } from "@/pages/Reviews"
+import { ReviewPhotos, Reviews, reviewCount } from "@/pages/Reviews"
+import { StoreMap } from "@/pages/StoreMap"
+import { useReviews } from "@/lib/reviews"
 import { AccountMenu, FavoriteButton, Icon, Logo, Seal, StoreFilterBar, cx, dateOnly, dateTime, statusLabel, toast } from "@/ui"
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`
@@ -71,7 +72,6 @@ const nav = [
   { to: "/s/trail", label: "꿈길 도장 투어" },
   { to: "/s/courses", label: "코스로 걷기" },
   { to: "/s/book", label: "도장 수첩" },
-  { to: "/s/saved", label: "관심 매장" },
   { to: "/s/kuo", label: "쿠오 키우기" },
 ]
 
@@ -346,7 +346,8 @@ const storeGrid = "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
 function StoreGrid({ stores }: { stores: Store[] }) {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState("전체")
-  const filtered = useMemo(() => filterStores(stores, filter, query), [stores, filter, query])
+  const { favorites } = useAppState()
+  const filtered = useMemo(() => filterStores(favoritesFirst(stores, favorites), filter, query), [stores, favorites, filter, query])
 
   return (
     <section id="store-section" className="scroll-mt-[100px] pt-9">
@@ -542,6 +543,8 @@ export function DesktopStore() {
   const { stamps, status, posts } = useAppState()
   const [tab, setTab] = useState("intro")
   const [note, setNote] = useState("")
+  const reviewData = useReviews(store?.id ?? "")
+  const count = reviewCount(reviewData.reviews)
 
   // 가게 화면을 연 것을 한 번 기록한다 (사장님 화면의 "살펴본 학생")
   const seen = useRef<string | null>(null)
@@ -587,12 +590,13 @@ export function DesktopStore() {
   }
 
   const tabs = [
-    ["intro", "매장 소개"],
+    ["intro", "홈"],
     ["menus", "메뉴"],
-    ["info", "이용 정보"],
+    // 리뷰·사진은 서버에만 있어서, 서버가 연결되지 않았으면 탭을 보여 주지 않는다
+    ...(serverOn ? [["reviews", "리뷰"], ["photos", "사진"]] : []),
+    ["map", "지도"],
+    ["info", "정보"],
     ["news", `매장 소식${news.length ? ` ${news.length}` : ""}`],
-    // 리뷰는 서버에만 있어서, 서버가 연결되지 않았으면 탭을 보여 주지 않는다
-    ...(serverOn ? [["reviews", "리뷰"]] : []),
   ]
 
   return (
@@ -606,6 +610,7 @@ export function DesktopStore() {
           <Mark store={s} className="size-[91px]" />
           <div>
             <span className="text-[12px] font-bold text-(--accent)">{s.category}</span>
+            {serverOn && count && <span className="text-[12px] text-ink3"> · 리뷰 {count}</span>}
             <h1 className="mt-1 mb-1.5 text-[34px] leading-snug font-bold tracking-[-0.05em]">{s.name}</h1>
             <p className="text-[14px] text-ink3">{s.tagline}</p>
           </div>
@@ -706,9 +711,8 @@ export function DesktopStore() {
           {tab === "menus" && (
             <>
               <h2 className={h2}>메뉴</h2>
-              <MenuBook storeId={s.id} spread />
-              {/* 넓은 화면은 메뉴북이 두 쪽씩 잘 보여서, 메뉴북이 있는 가게는 아래 목록을 다시 보여 주지 않는다 (폰은 한 쪽씩이라 목록도 둔다) */}
-              {!MENU_BOOKS[s.id] && s.menuNotes && s.menus.length > 0 && !s.menusAreSample && (
+              {/* 메뉴 목록이 기본이고, 메뉴북은 그 아래에 덧붙인다 */}
+              {s.menuNotes && s.menus.length > 0 && !s.menusAreSample && (
                 <aside aria-label="주문 안내" className="mb-5 rounded-xl border border-line bg-wash px-5 py-4 text-[14px] leading-[1.8]">
                   <strong>주문 안내</strong>
                   <ul className="mt-2 list-disc pl-5">
@@ -718,11 +722,14 @@ export function DesktopStore() {
                   </ul>
                 </aside>
               )}
-              {MENU_BOOKS[s.id] ? null : s.menus.length ? (
+              {s.menus.length ? (
                 <MenuList menus={s.menus} sample={s.menusAreSample} />
               ) : (
                 <Empty title="메뉴를 준비하고 있어요" body="사장님이 확인한 메뉴와 가격을 등록하면 이곳에서 볼 수 있어요." />
               )}
+              <div className="mt-8">
+                <MenuBook storeId={s.id} spread />
+              </div>
             </>
           )}
 
@@ -767,9 +774,25 @@ export function DesktopStore() {
 
           {tab === "reviews" && (
             <>
-              <h2 className={h2}>리뷰</h2>
+              <h2 className={h2}>리뷰 {count}</h2>
               <p className="mb-4 text-[13px] text-ink3">이 가게에서 도장을 받은 사람이 써요.</p>
-              <Reviews storeId={s.id} />
+              <Reviews storeId={s.id} data={reviewData} />
+            </>
+          )}
+
+          {tab === "photos" && (
+            <>
+              <h2 className={h2}>사진</h2>
+              <ReviewPhotos reviews={reviewData.reviews} />
+            </>
+          )}
+
+          {tab === "map" && (
+            <>
+              <h2 className={h2}>지도</h2>
+              <StoreMap store={s} className="mb-5 h-[420px] w-full overflow-hidden rounded-2xl bg-wash" />
+              {s.address && <p className="mt-4 mb-4 text-[14px] text-ink2">{s.address}</p>}
+              <MapButton store={s} />
             </>
           )}
         </div>

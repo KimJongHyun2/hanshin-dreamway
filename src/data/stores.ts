@@ -188,3 +188,8 @@ export function filterStores(stores: Store[], filter: string, query: string): St
     return text.includes(q) && (!ids || ids.includes(s.id))
   })
 }
+
+/** 하트 누른 가게를 앞으로. 나머지 순서는 그대로 둔다 */
+export function favoritesFirst(stores: Store[], favorites: string[]): Store[] {
+  return [...stores.filter((s) => favorites.includes(s.id)), ...stores.filter((s) => !favorites.includes(s.id))]
+}

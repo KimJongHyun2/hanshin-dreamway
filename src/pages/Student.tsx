@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import { Link, Outlet, useNavigate, useParams } from "react-router-dom"
 
-import { STORES, filterStores, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
+import { STORES, favoritesFirst, filterStores, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
 import {
   addFeedback,
   logInterest,
@@ -18,7 +18,9 @@ import { useRecommendation } from "@/lib/recommend"
 import { AccountBanner } from "@/pages/Account"
 import { HeroSlides } from "@/pages/HeroSlides"
 import { MenuBook } from "@/pages/MenuBook"
-import { Reviews } from "@/pages/Reviews"
+import { ReviewPhotos, Reviews, reviewCount } from "@/pages/Reviews"
+import { StoreMap } from "@/pages/StoreMap"
+import { useReviews } from "@/lib/reviews"
 import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Notification01Icon, Route01Icon, StampIcon, Store04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { Btn, Card, Chevron, FavoriteButton, Icon, Seal, SectionTitle, Shell, Steam, StoreFilterBar, Thumb, btn, cx, dateTime, fieldClass, statusLabel, statusTone, toast } from "@/ui"
@@ -52,7 +54,7 @@ export function StudentHome() {
   const rec = useRecommendation()
   const recStatus = todayStatus(status, rec.store.id)
   const foodCount = [...kuoFoods(stamps, kuo.fed).values()].reduce((a, b) => a + b, 0)
-  const ordered = useMemo(() => rotateForToday(stores), [stores])
+  const ordered = useMemo(() => favoritesFirst(rotateForToday(stores), favorites), [stores, favorites])
   const latest = [...posts].sort((a, b) => b.at - a.at).slice(0, 2)
   const done = got.size === STORES.length
   const shown = useMemo(() => filterStores(ordered, filter, query), [ordered, filter, query])
@@ -358,9 +360,11 @@ export function StudentStore() {
   const navigate = useNavigate()
   const { stamps, status, posts } = useAppState()
   const [note, setNote] = useState("")
-  // 가게 화면은 소개·메뉴·리뷰·정보 탭으로 나눈다. 리뷰는 서버에만 있어서 서버가 연결됐을 때만 탭이 있다
+  // 가게 화면은 홈·메뉴·리뷰·사진·지도·정보 탭으로 나눈다. 리뷰·사진은 서버에만 있어서 서버가 연결됐을 때만 탭이 있다
   const [tab, setTab] = useState("intro")
   const anchor = useRef<HTMLDivElement>(null)
+  const reviewData = useReviews(store?.id ?? "")
+  const count = reviewCount(reviewData.reviews)
 
   // 가게 화면을 연 것을 한 번 기록한다 (사장님 화면의 "살펴본 학생")
   const seen = useRef<string | null>(null)
@@ -395,7 +399,7 @@ export function StudentStore() {
     toast("사장님께 전했어요")
   }
 
-  const tabs = [["intro", "소개"], ["menus", "메뉴"], ...(serverOn ? [["reviews", "리뷰"]] : []), ["info", "정보"]]
+  const tabs = [["intro", "홈"], ["menus", "메뉴"], ...(serverOn ? [["reviews", "리뷰"], ["photos", "사진"]] : []), ["map", "지도"], ["info", "정보"]]
   // 탭을 바꾸면, 아래로 내려와 있던 경우 새 내용의 처음(탭 줄 바로 아래)이 보이게 올려 준다
   const pick = (key: string) => {
     setTab(key)
@@ -420,7 +424,10 @@ export function StudentStore() {
 
       <div className="mt-6 flex items-start justify-between gap-3 px-1">
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold text-ink3">{store.category}</p>
+          <p className="text-[14px] font-semibold text-ink3">
+            {store.category}
+            {serverOn && count && ` · 리뷰 ${count}`}
+          </p>
           <h1 className="text-[26px] leading-tight font-bold">{store.name}</h1>
         </div>
         <FavoriteButton store={store} className="size-11 shrink-0 rounded-2xl bg-card ring-1 ring-line ring-inset" />
@@ -507,19 +514,39 @@ export function StudentStore() {
       {tab === "menus" && (
         <section className="mt-6">
           <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
-          <MenuBook storeId={store.id} />
           {store.menus.length > 0 ? (
             <Menu key={store.id} menus={store.menus} />
           ) : (
             <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">메뉴는 매장에 다녀온 뒤에 올릴게요</p>
           )}
+          <div className="mt-6">
+            <MenuBook storeId={store.id} />
+          </div>
         </section>
       )}
 
       {tab === "reviews" && (
         <section className="mt-6">
-          <SectionTitle aside="도장을 받은 사람이 써요">리뷰</SectionTitle>
-          <Reviews storeId={store.id} />
+          <SectionTitle aside="도장을 받은 사람이 써요">리뷰 {count}</SectionTitle>
+          <Reviews storeId={store.id} data={reviewData} />
+        </section>
+      )}
+
+      {tab === "photos" && (
+        <section className="mt-6">
+          <SectionTitle>사진</SectionTitle>
+          <ReviewPhotos reviews={reviewData.reviews} />
+        </section>
+      )}
+
+      {tab === "map" && (
+        <section className="mt-6">
+          <SectionTitle>지도</SectionTitle>
+          <StoreMap store={store} />
+          {store.address && <p className="mt-3 px-1 text-[15px] text-ink2">{store.address}</p>}
+          <a href={mapUrl(store)} target="_blank" rel="noreferrer" onClick={() => logInterest(store.id, "map")} className={btn("line", "md", "mt-3 w-full")}>
+            카카오맵에서 길찾기
+          </a>
         </section>
       )}
 
