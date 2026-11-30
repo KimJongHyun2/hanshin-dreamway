@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import { Link, Outlet, useNavigate, useParams } from "react-router-dom"
 
 import { STORES, filterStores, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
@@ -358,12 +358,16 @@ export function StudentStore() {
   const navigate = useNavigate()
   const { stamps, status, posts } = useAppState()
   const [note, setNote] = useState("")
+  // 가게 화면은 소개·메뉴·리뷰·정보 탭으로 나눈다. 리뷰는 서버에만 있어서 서버가 연결됐을 때만 탭이 있다
+  const [tab, setTab] = useState("intro")
+  const anchor = useRef<HTMLDivElement>(null)
 
   // 가게 화면을 연 것을 한 번 기록한다 (사장님 화면의 "살펴본 학생")
   const seen = useRef<string | null>(null)
   useEffect(() => {
     if (store && seen.current !== store.id) {
       seen.current = store.id
+      setTab("intro")
       logInterest(store.id, "view")
     }
   }, [store])
@@ -391,6 +395,14 @@ export function StudentStore() {
     toast("사장님께 전했어요")
   }
 
+  const tabs = [["intro", "소개"], ["menus", "메뉴"], ...(serverOn ? [["reviews", "리뷰"]] : []), ["info", "정보"]]
+  // 탭을 바꾸면, 아래로 내려와 있던 경우 새 내용의 처음(탭 줄 바로 아래)이 보이게 올려 준다
+  const pick = (key: string) => {
+    setTab(key)
+    const top = (anchor.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 52
+    if (window.scrollY > top) window.scrollTo({ top })
+  }
+
   return (
     <div className="px-5 pt-2">
       <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/s"))} aria-label="뒤로" className="-ml-1 grid size-10 place-items-center text-ink">
@@ -416,20 +428,6 @@ export function StudentStore() {
       <p className="mt-1.5 px-1 text-[16px] leading-snug text-ink2">{store.tagline}</p>
       {st && <p className={cx("mt-3 inline-block rounded-full px-3 py-1.5 text-[13px] font-semibold", statusTone[st])}>{statusLabel[st]}</p>}
 
-      {latest && (
-        <Card className="mt-5 bg-leaf-soft! shadow-none!">
-          <p className="text-[13px] font-semibold text-leaf-deep">사장님 소식 · {dateTime.format(latest.at)}</p>
-          <p className="mt-1.5 text-[16px] leading-relaxed">{latest.body}</p>
-        </Card>
-      )}
-
-      {store.benefit && (
-        <Card className="mt-3 bg-seal-soft! shadow-none!">
-          <p className="text-[13px] font-semibold text-seal">한신대생 혜택</p>
-          <p className="mt-1 text-[17px] font-semibold">{store.benefit}</p>
-        </Card>
-      )}
-
       <div className="mt-5 flex gap-2">
         <a href={mapUrl(store)} target="_blank" rel="noreferrer" onClick={() => logInterest(store.id, "map")} className={btn("ink", "lg", "flex-1")}>
           {store.address ? "길찾기" : "지도에서 찾기"}
@@ -441,66 +439,109 @@ export function StudentStore() {
         )}
       </div>
 
-      {store.story && <Story text={store.story} image={store.storyImage} />}
+      {/* 탭. 내려 보는 동안 위쪽 메뉴 바로 아래에 붙어 있고, 고른 탭은 가게 색으로 표시한다 */}
+      <div ref={anchor} />
+      <div
+        role="tablist"
+        aria-label="가게 화면 나누기"
+        style={{ "--accent": store.color } as CSSProperties}
+        className="sticky top-[calc(52px+env(safe-area-inset-top))] z-20 -mx-5 mt-6 flex border-b border-line bg-paper px-5"
+      >
+        {tabs.map(([key, name]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => pick(key)}
+            className={cx(
+              "relative flex-1 py-3.5 text-[15px]",
+              tab === key ? "font-bold text-(--accent) after:absolute after:inset-x-2 after:-bottom-px after:h-[3px] after:rounded-full after:bg-(--accent)" : "text-ink3",
+            )}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
 
-      <Card className="mt-6 divide-y divide-line py-1!">
-        <Row label="영업시간" value={store.hours} />
-        {store.closedOn && <Row label="쉬는 날" value={store.closedOn} />}
-        <Row label="위치" value={store.address} />
-        <Row label="전화" value={store.phone} />
-        {store.walkMinutes != null && <Row label="걸어서" value={`정문에서 ${store.walkMinutes}분`} />}
-      </Card>
-
-      {store.firstPick && (
-        <Card className="mt-3">
-          <p className="text-[13px] font-semibold text-ink2">처음이면 이 메뉴</p>
-          <p className="mt-1 text-[20px] font-bold">{store.firstPick}</p>
-        </Card>
+      {tab === "intro" && (
+        <>
+          {latest && (
+            <Card className="mt-5 bg-leaf-soft! shadow-none!">
+              <p className="text-[13px] font-semibold text-leaf-deep">사장님 소식 · {dateTime.format(latest.at)}</p>
+              <p className="mt-1.5 text-[16px] leading-relaxed">{latest.body}</p>
+            </Card>
+          )}
+          {store.benefit && (
+            <Card className="mt-3 bg-seal-soft! shadow-none!">
+              <p className="text-[13px] font-semibold text-seal">한신대생 혜택</p>
+              <p className="mt-1 text-[17px] font-semibold">{store.benefit}</p>
+            </Card>
+          )}
+          {store.story ? <Story text={store.story} image={store.storyImage} /> : <p className="mt-6 rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">가게 이야기를 준비하고 있어요</p>}
+          {store.firstPick && (
+            <Card className="mt-3">
+              <p className="text-[13px] font-semibold text-ink2">처음이면 이 메뉴</p>
+              <p className="mt-1 text-[20px] font-bold">{store.firstPick}</p>
+            </Card>
+          )}
+          <section className="mt-8">
+            <SectionTitle aside="사장님만 볼 수 있어요">사장님께 한마디</SectionTitle>
+            <form onSubmit={send}>
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                maxLength={300}
+                placeholder="좋았던 점이나 바라는 점을 편하게 적어 주세요"
+                className={fieldClass}
+              />
+              <Btn type="submit" tone="leaf" className="mt-2 w-full" disabled={!note.trim()}>
+                사장님께 전하기
+              </Btn>
+            </form>
+          </section>
+        </>
       )}
 
-      <section className="mt-8">
-        <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
-        <MenuBook storeId={store.id} />
-        {store.menus.length > 0 ? (
-          <Menu key={store.id} menus={store.menus} />
-        ) : (
-          <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">메뉴는 매장에 다녀온 뒤에 올릴게요</p>
-        )}
-      </section>
-
-      {store.photoIsSample && (
-        <p className="mt-6 px-1 text-[13px] text-ink3">
-          사진은 이해를 돕기 위한 예시이고 실제 매장 음식이 아니에요.{" "}
-          <Link to="/credits" className="underline underline-offset-2">
-            사진 출처
-          </Link>
-        </p>
+      {tab === "menus" && (
+        <section className="mt-6">
+          <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
+          <MenuBook storeId={store.id} />
+          {store.menus.length > 0 ? (
+            <Menu key={store.id} menus={store.menus} />
+          ) : (
+            <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">메뉴는 매장에 다녀온 뒤에 올릴게요</p>
+          )}
+        </section>
       )}
 
-      {/* 리뷰는 서버에만 있어서, 서버가 연결되지 않았으면 칸을 보여 주지 않는다 */}
-      {serverOn && (
-        <section className="mt-8">
+      {tab === "reviews" && (
+        <section className="mt-6">
           <SectionTitle aside="도장을 받은 사람이 써요">리뷰</SectionTitle>
           <Reviews storeId={store.id} />
         </section>
       )}
 
-      <section className="mt-8">
-        <SectionTitle aside="사장님만 볼 수 있어요">사장님께 한마디</SectionTitle>
-        <form onSubmit={send}>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-            maxLength={300}
-            placeholder="좋았던 점이나 바라는 점을 편하게 적어 주세요"
-            className={fieldClass}
-          />
-          <Btn type="submit" tone="leaf" className="mt-2 w-full" disabled={!note.trim()}>
-            사장님께 전하기
-          </Btn>
-        </form>
-      </section>
+      {tab === "info" && (
+        <>
+          <Card className="mt-6 divide-y divide-line py-1!">
+            <Row label="영업시간" value={store.hours} />
+            {store.closedOn && <Row label="쉬는 날" value={store.closedOn} />}
+            <Row label="위치" value={store.address} />
+            <Row label="전화" value={store.phone} />
+            {store.walkMinutes != null && <Row label="걸어서" value={`정문에서 ${store.walkMinutes}분`} />}
+          </Card>
+          {store.photoIsSample && (
+            <p className="mt-6 px-1 text-[13px] text-ink3">
+              맨 위 사진은 이해를 돕기 위한 예시이고 실제 매장 음식이 아니에요.{" "}
+              <Link to="/credits" className="underline underline-offset-2">
+                사진 출처
+              </Link>
+            </p>
+          )}
+        </>
+      )}
     </div>
   )
 }

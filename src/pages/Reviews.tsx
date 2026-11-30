@@ -6,8 +6,9 @@ import { useAccount, useAppState } from "@/lib/state"
 import { Btn, btn, cx, dateOnly, fieldClass, toast } from "@/ui"
 
 // ───────── 가게 리뷰 ─────────
-// 가게 화면(폰, 넓은 화면)에 같이 들어가는 리뷰 칸. 위에 쓰는 자리, 아래에 목록.
-// 쓰는 자리는 로그인 → 이 가게 도장 → 글쓰기 순서로 지금 필요한 것 하나만 보여 준다.
+// 가게 화면(폰, 넓은 화면)에 같이 들어가는 리뷰 칸. 보는 것(목록)이 먼저이고, 쓰는 자리는 평소에 접혀 있다.
+// 위에는 지금 필요한 것 하나만 보여 준다: 로그인 안내 → 도장 안내 → "리뷰 쓰기" 버튼. 버튼을 누르면 쓰는 자리가 열린다.
+// 내가 쓴 리뷰는 목록의 내 글에서 "고치기"·"지우기"로 다룬다.
 // 글과 함께 사진·동영상을 붙일 수 있다. 안내 문구와 조건은 교수님 웹의 것과 같다.
 // 공개 닉네임은 가입할 때 닉네임이 먼저 채워져 있고, 리뷰마다 다른 이름으로 바꿔 쓸 수 있다.
 
@@ -24,14 +25,22 @@ export function Reviews({ storeId }: { storeId: string }) {
   /** 새로 올릴 파일 */
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
+  /** 쓰는 자리가 열려 있는지 */
+  const [open, setOpen] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
 
-  // 내가 쓴 리뷰가 있으면 그 글과 첨부를 고치는 자리가 된다
-  useEffect(() => {
+  // 쓰는 자리를 처음 상태로: 내가 쓴 리뷰가 있으면 그 글과 첨부, 없으면 빈 칸
+  const reset = () => {
     setNick(mine?.nick ?? member?.nick ?? "")
     setBody(mine?.body ?? "")
     setKeep(mine?.media ?? [])
     setFiles([])
+  }
+  // 가게가 바뀌거나 내 리뷰가 바뀌면(올리거나 고치거나 지운 뒤) 쓰는 자리를 닫고 처음 상태로 돌린다
+  useEffect(() => {
+    reset()
+    setOpen(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine, storeId, member?.nick])
 
   // 새로 고른 파일을 올리기 전에 미리 보여 준다
@@ -72,6 +81,7 @@ export function Reviews({ storeId }: { storeId: string }) {
   }
 
   const erase = async () => {
+    if (!window.confirm("내 리뷰를 지울까요?")) return
     setBusy(true)
     const ok = await remove()
     setBusy(false)
@@ -91,6 +101,16 @@ export function Reviews({ storeId }: { storeId: string }) {
         </div>
       ) : !stamped ? (
         <p className="rounded-3xl bg-card p-5 text-[15px] text-ink2">이 가게에서 도장을 받으면 리뷰를 쓸 수 있어요</p>
+      ) : !open ? (
+        // 이미 쓴 사람에게는 아무것도 띄우지 않는다. 목록의 내 글에 고치기·지우기가 있다
+        !mine && (
+          <div className="flex items-center justify-between gap-3 rounded-3xl bg-card p-5">
+            <p className="text-[15px] text-ink2">도장을 받은 가게예요. 리뷰를 쓸 수 있어요</p>
+            <Btn tone="leaf" size="sm" onClick={() => setOpen(true)}>
+              리뷰 쓰기
+            </Btn>
+          </div>
+        )
       ) : (
         <form onSubmit={submit} className="rounded-3xl bg-card p-5">
           <label htmlFor="review-nick" className="mb-1.5 block px-1 text-[13px] font-semibold text-ink2">
@@ -147,11 +167,17 @@ export function Reviews({ storeId }: { storeId: string }) {
               사진·동영상 첨부
             </Btn>
             <span className="flex gap-2">
-              {mine && (
-                <Btn tone="line" size="sm" disabled={busy} onClick={erase}>
-                  지우기
-                </Btn>
-              )}
+              <Btn
+                tone="line"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  reset()
+                  setOpen(false)
+                }}
+              >
+                취소
+              </Btn>
               <Btn type="submit" tone="leaf" size="sm" disabled={busy || !nick.trim() || !body.trim() || same}>
                 {busy ? "올리는 중" : mine ? "고치기" : "리뷰 등록"}
               </Btn>
@@ -196,6 +222,16 @@ export function Reviews({ storeId }: { storeId: string }) {
                       </li>
                     ))}
                   </ul>
+                )}
+                {r.mine && !open && (
+                  <div className="mt-3 flex justify-end gap-2">
+                    <Btn tone="line" size="sm" disabled={busy} onClick={() => setOpen(true)}>
+                      고치기
+                    </Btn>
+                    <Btn tone="line" size="sm" disabled={busy} onClick={erase}>
+                      지우기
+                    </Btn>
+                  </div>
                 )}
               </li>
             ))}
