@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabase"
 
 export type Role = "student" | "owner" | "admin"
 export type Stamp = { storeId: string; at: number }
+export type CouponUse = { storeId: string; kind: "cola"; at: number }
 export type StatusKind = "open" | "closed" | "soldout"
 export type Post = { id: string; storeId?: string; at: number; body: string }
 export type Feedback = { id: string; storeId: string; at: number; body: string }
@@ -31,6 +32,8 @@ export type StoreEdit = {
 
 type State = {
   stamps: Stamp[]
+  /** 쓴 쿠폰 (supabase/coupons.sql) */
+  coupons: CouponUse[]
   /** 사장님이 고친 매장 정보 */
   edits: Record<string, StoreEdit>
   /** 오늘의 영업 상태. day가 오늘일 때만 유효 */
@@ -56,6 +59,7 @@ const seedTime = new Date("2026-11-17T09:00:00").getTime()
 // 문제 정의 보드는 빈 상태로 시작한다. 가설과 인터뷰 내용은 코드에 적지 않고 운영팀이 화면에서 직접 적는다.
 const SEED: State = {
   stamps: [],
+  coupons: [],
   edits: {},
   status: {},
   feedback: [],
@@ -141,11 +145,12 @@ const BACK = "dreamway:back"
 /** 서버에서 내 회원 정보, 도장, 쿠오 기록을 가져와 화면에 쓰는 값을 바꾼다. */
 async function loadMine(userId: string) {
   if (!supabase) return
-  const [profile, stamps, fed, admin] = await Promise.all([
+  const [profile, stamps, fed, admin, coupons] = await Promise.all([
     supabase.from("profiles").select("nick, email, phone, notify, wear, favorites, created_at").eq("id", userId).maybeSingle(),
     supabase.from("stamps").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.from("kuo_fed").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.rpc("my_role"),
+    supabase.from("coupon_uses").select("store_id, kind, at").eq("user_id", userId),
   ])
   if (account.userId !== userId) return
   if (profile.error || stamps.error || fed.error) {
@@ -170,6 +175,8 @@ async function loadMine(userId: string) {
     ...s,
     member: p ? { nick: p.nick, at: Date.parse(p.created_at), email: p.email ?? undefined, phone: p.phone ?? undefined, notify: p.notify } : null,
     stamps: rows(stamps.data),
+    // 쿠폰 표(coupons.sql)가 아직 없으면 빈 채로 둔다
+    coupons: (coupons.data ?? []).map((r) => ({ storeId: r.store_id, kind: r.kind, at: Date.parse(r.at) })),
     kuo: { fed: rows(fed.data), wear: p?.wear ?? {} },
     favorites,
   }))
@@ -206,7 +213,7 @@ if (supabase) {
     if (!user) {
       account = { ready: true, failed: false, userId: null, email: null }
       // 로그인하지 않은 기기에는 도장과 쿠오 기록을 남겨 두지 않는다. 관심 매장은 로그인 없이도 쓰므로 둔다.
-      update((s) => ({ ...s, stamps: [], member: null, kuo: { fed: [], wear: {} } }))
+      update((s) => ({ ...s, stamps: [], coupons: [], member: null, kuo: { fed: [], wear: {} } }))
       return
     }
     if (back != null) entering = true
@@ -369,6 +376,28 @@ export function firstStamps(stamps: Stamp[]): Map<string, Stamp> {
   const map = new Map<string, Stamp>()
   for (const s of [...stamps].sort((a, b) => a.at - b.at)) if (!map.has(s.storeId)) map.set(s.storeId, s)
   return map
+}
+
+// ───────── 쿠폰 ─────────
+
+/** 콜라 쿠폰에 필요한 한 가게 도장 수 */
+export const COLA_AT = 3
+
+/** used = 이번에 씀, already = 이미 씀, not-yet = 도장이 모자람, failed = 서버에 닿지 못함 */
+export async function redeemCoupon(storeId: string): Promise<"used" | "already" | "not-yet" | "failed"> {
+  if (state.coupons.some((c) => c.storeId === storeId && c.kind === "cola")) return "already"
+  if (state.stamps.filter((x) => x.storeId === storeId).length < COLA_AT) return "not-yet"
+  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId, kind: "cola", at: Date.now() }] }))
+  if (!supabase) {
+    put()
+    return "used"
+  }
+  if (!account.userId) return "failed"
+  const { data, error } = await supabase.rpc("use_coupon", { p_store: storeId, p_kind: "cola" })
+  if (error) return "failed"
+  if (data === "used") put()
+  else void loadMine(account.userId)
+  return data
 }
 
 // ───────── 가입 ─────────

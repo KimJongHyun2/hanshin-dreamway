@@ -3,8 +3,10 @@ import { Link, Outlet, useNavigate, useParams } from "react-router-dom"
 
 import { STORES, favoritesFirst, filterStores, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
 import {
+  COLA_AT,
   addFeedback,
   logInterest,
+  redeemCoupon,
   findStoreByCode,
   firstStamps,
   kuoFoods,
@@ -18,7 +20,7 @@ import { useRecommendation } from "@/lib/recommend"
 import { AccountBanner } from "@/pages/Account"
 import { HeroSlides } from "@/pages/HeroSlides"
 import { MenuBook } from "@/pages/MenuBook"
-import { ReviewPhotos, Reviews, reviewCount } from "@/pages/Reviews"
+import { Reviews, reviewCount } from "@/pages/Reviews"
 import { StoreMap } from "@/pages/StoreMap"
 import { useReviews } from "@/lib/reviews"
 import { ArrowLeft01Icon, MapsIcon, MonsterIcon, Flag01Icon, Notification01Icon, Route01Icon, StampIcon, Store04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
@@ -360,7 +362,7 @@ export function StudentStore() {
   const navigate = useNavigate()
   const { stamps, status, posts } = useAppState()
   const [note, setNote] = useState("")
-  // 가게 화면은 홈·메뉴·리뷰·사진·지도·정보 탭으로 나눈다. 리뷰·사진은 서버에만 있어서 서버가 연결됐을 때만 탭이 있다
+  // 가게 화면은 홈·메뉴·리뷰·이용정보·매장소식 탭으로 나눈다. 리뷰는 서버에만 있어서 서버가 연결됐을 때만 탭이 있다
   const [tab, setTab] = useState("intro")
   const anchor = useRef<HTMLDivElement>(null)
   const reviewData = useReviews(store?.id ?? "")
@@ -399,7 +401,8 @@ export function StudentStore() {
     toast("사장님께 전했어요")
   }
 
-  const tabs = [["intro", "홈"], ["menus", "메뉴"], ...(serverOn ? [["reviews", "리뷰"], ["photos", "사진"]] : []), ["map", "지도"], ["info", "정보"]]
+  const tabs = [["intro", "홈"], ["menus", "메뉴"], ...(serverOn ? [["reviews", "리뷰"]] : []), ["info", "이용정보"], ["news", "매장소식"]]
+  const news = posts.filter((p) => p.storeId === store.id).sort((a, b) => b.at - a.at)
   // 탭을 바꾸면, 아래로 내려와 있던 경우 새 내용의 처음(탭 줄 바로 아래)이 보이게 올려 준다
   const pick = (key: string) => {
     setTab(key)
@@ -462,7 +465,7 @@ export function StudentStore() {
             aria-selected={tab === key}
             onClick={() => pick(key)}
             className={cx(
-              "relative flex-1 py-3.5 text-[15px]",
+              "relative flex-1 py-3.5 text-[14px] whitespace-nowrap",
               tab === key ? "font-bold text-(--accent) after:absolute after:inset-x-2 after:-bottom-px after:h-[3px] after:rounded-full after:bg-(--accent)" : "text-ink3",
             )}
           >
@@ -513,14 +516,15 @@ export function StudentStore() {
 
       {tab === "menus" && (
         <section className="mt-6">
-          <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
-          {store.menus.length > 0 ? (
-            <Menu key={store.id} menus={store.menus} />
-          ) : (
-            <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">메뉴는 매장에 다녀온 뒤에 올릴게요</p>
-          )}
+          {/* 메뉴북을 먼저, 그 아래 메뉴 목록 */}
+          <MenuBook storeId={store.id} />
           <div className="mt-6">
-            <MenuBook storeId={store.id} />
+            <SectionTitle aside={store.menusAreSample && store.menus.length > 0 ? "예시" : undefined}>메뉴</SectionTitle>
+            {store.menus.length > 0 ? (
+              <Menu key={store.id} menus={store.menus} />
+            ) : (
+              <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">메뉴는 매장에 다녀온 뒤에 올릴게요</p>
+            )}
           </div>
         </section>
       )}
@@ -532,27 +536,35 @@ export function StudentStore() {
         </section>
       )}
 
-      {tab === "photos" && (
+      {tab === "news" && (
         <section className="mt-6">
-          <SectionTitle>사진</SectionTitle>
-          <ReviewPhotos reviews={reviewData.reviews} />
-        </section>
-      )}
-
-      {tab === "map" && (
-        <section className="mt-6">
-          <SectionTitle>지도</SectionTitle>
-          <StoreMap store={store} />
-          {store.address && <p className="mt-3 px-1 text-[15px] text-ink2">{store.address}</p>}
-          <a href={mapUrl(store)} target="_blank" rel="noreferrer" onClick={() => logInterest(store.id, "map")} className={btn("line", "md", "mt-3 w-full")}>
-            카카오맵에서 길찾기
-          </a>
+          <SectionTitle>매장소식</SectionTitle>
+          {news.length ? (
+            <ul className="space-y-3">
+              {news.map((p) => (
+                <li key={p.id}>
+                  <Card>
+                    <p className="text-[13px] font-semibold text-ink3">{dateTime.format(p.at)}</p>
+                    <p className="mt-1.5 text-[16px] leading-relaxed whitespace-pre-line">{p.body}</p>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-3xl bg-card px-5 py-5 text-[15px] text-ink3">아직 올라온 소식이 없어요</p>
+          )}
         </section>
       )}
 
       {tab === "info" && (
         <>
-          <Card className="mt-6 divide-y divide-line py-1!">
+          <section className="mt-6">
+            <StoreMap store={store} />
+            <a href={mapUrl(store)} target="_blank" rel="noreferrer" onClick={() => logInterest(store.id, "map")} className={btn("line", "md", "mt-3 w-full")}>
+              카카오맵에서 길찾기
+            </a>
+          </section>
+          <Card className="mt-4 divide-y divide-line py-1!">
             <Row label="영업시간" value={store.hours} />
             {store.closedOn && <Row label="쉬는 날" value={store.closedOn} />}
             <Row label="위치" value={store.address} />
@@ -745,6 +757,7 @@ export function StudentBook() {
               )
             })}
           </ul>
+          {openStamps.length >= COLA_AT && <ColaCoupon storeId={openStore.id} />}
         </div>
       )}
 
@@ -773,6 +786,78 @@ export function StudentBook() {
           한 가게에서 하루에 한 번 찍을 수 있어요. 완주 선물은 정해지면 소식에서 알려드릴게요.
         </p>
       </section>
+    </div>
+  )
+}
+
+// 콜라 쿠폰. 학생이 사장님 앞에서 직접 눌러 쓴다.
+// 쓴 뒤 10분 동안은 "사용됨"과 초까지 가는 시계를 크게 보여 줘서, 캡처한 그림과 구분되게 한다.
+const SHOW_USED_MS = 10 * 60 * 1000
+const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+
+function ColaCoupon({ storeId }: { storeId: string }) {
+  const { coupons } = useAppState()
+  const used = coupons.find((c) => c.storeId === storeId && c.kind === "cola")
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [now, setNow] = useState(Date.now())
+  const fresh = used != null && now - used.at < SHOW_USED_MS
+
+  useEffect(() => {
+    if (!fresh) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [fresh])
+
+  const use = async () => {
+    setBusy(true)
+    const r = await redeemCoupon(storeId)
+    setBusy(false)
+    setAsking(false)
+    setNow(Date.now())
+    if (r === "failed") toast("쓰지 못했어요. 잠시 뒤에 다시 해 주세요")
+    else if (r === "not-yet") toast("도장이 아직 모자라요")
+  }
+
+  if (used && fresh) {
+    return (
+      <div className="mt-6 rounded-2xl bg-leaf px-5 py-6 text-center text-white">
+        <p className="text-[15px] font-semibold">🥤 콜라 쿠폰</p>
+        <p className="mt-1 text-[32px] font-bold">사용됨</p>
+        <p className="mt-2 text-[28px] font-bold tabular-nums">{clock.format(now)}</p>
+        <p className="mt-2 text-[13px] opacity-80">사장님께 이 화면을 보여 주세요</p>
+      </div>
+    )
+  }
+
+  if (used) {
+    return (
+      <p className="mt-6 rounded-2xl bg-wash px-5 py-4 text-center text-[14px] text-ink3">
+        🥤 콜라 쿠폰 · {dateTime.format(used.at)}에 썼어요
+      </p>
+    )
+  }
+
+  return (
+    <div className="mt-6 rounded-2xl bg-seal-soft px-5 py-5">
+      <p className="text-[17px] font-bold">🥤 콜라 1개 쿠폰</p>
+      <p className="mt-1 text-[14px] leading-relaxed text-ink2">
+        {asking ? "지금 쓸까요? 한 번 쓰면 다시 쓸 수 없어요." : "가게에서 사장님께 보여 드리면서 눌러 주세요."}
+      </p>
+      {asking ? (
+        <div className="mt-3 flex gap-2">
+          <Btn tone="line" className="flex-1" onClick={() => setAsking(false)} disabled={busy}>
+            나중에
+          </Btn>
+          <Btn className="flex-1" onClick={use} disabled={busy}>
+            지금 쓰기
+          </Btn>
+        </div>
+      ) : (
+        <Btn className="mt-3 w-full" onClick={() => setAsking(true)}>
+          사용하기
+        </Btn>
+      )}
     </div>
   )
 }

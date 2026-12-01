@@ -41,7 +41,7 @@ import { useWeather } from "@/lib/weather"
 import { HeroSlides } from "@/pages/HeroSlides"
 import { MenuBook } from "@/pages/MenuBook"
 import { levelOf } from "@/pages/Kuo"
-import { ReviewPhotos, Reviews, reviewCount } from "@/pages/Reviews"
+import { Reviews, reviewCount } from "@/pages/Reviews"
 import { StoreMap } from "@/pages/StoreMap"
 import { useReviews } from "@/lib/reviews"
 import { AccountMenu, FavoriteButton, Icon, Logo, Seal, StoreFilterBar, cx, dateOnly, dateTime, statusLabel, toast } from "@/ui"
@@ -592,11 +592,10 @@ export function DesktopStore() {
   const tabs = [
     ["intro", "홈"],
     ["menus", "메뉴"],
-    // 리뷰·사진은 서버에만 있어서, 서버가 연결되지 않았으면 탭을 보여 주지 않는다
-    ...(serverOn ? [["reviews", "리뷰"], ["photos", "사진"]] : []),
-    ["map", "지도"],
-    ["info", "정보"],
-    ["news", `매장 소식${news.length ? ` ${news.length}` : ""}`],
+    // 리뷰는 서버에만 있어서, 서버가 연결되지 않았으면 탭을 보여 주지 않는다
+    ...(serverOn ? [["reviews", "리뷰"]] : []),
+    ["info", "이용정보"],
+    ["news", `매장소식${news.length ? ` ${news.length}` : ""}`],
   ]
 
   return (
@@ -710,8 +709,11 @@ export function DesktopStore() {
 
           {tab === "menus" && (
             <>
+              {/* 메뉴북을 먼저, 그 아래 메뉴 목록 */}
+              <div className="mb-8">
+                <MenuBook storeId={s.id} spread />
+              </div>
               <h2 className={h2}>메뉴</h2>
-              {/* 메뉴 목록이 기본이고, 메뉴북은 그 아래에 덧붙인다 */}
               {s.menuNotes && s.menus.length > 0 && !s.menusAreSample && (
                 <aside aria-label="주문 안내" className="mb-5 rounded-xl border border-line bg-wash px-5 py-4 text-[14px] leading-[1.8]">
                   <strong>주문 안내</strong>
@@ -727,9 +729,6 @@ export function DesktopStore() {
               ) : (
                 <Empty title="메뉴를 준비하고 있어요" body="사장님이 확인한 메뉴와 가격을 등록하면 이곳에서 볼 수 있어요." />
               )}
-              <div className="mt-8">
-                <MenuBook storeId={s.id} spread />
-              </div>
             </>
           )}
 
@@ -752,6 +751,7 @@ export function DesktopStore() {
                   </div>
                 ))}
               </dl>
+              <StoreMap store={s} className="mb-5 h-[420px] w-full overflow-hidden rounded-2xl bg-wash" />
               <MapButton store={s} />
               {!s.address && <p className="mt-3 text-[12px] text-ink3">아직 정확한 주소를 등록하지 않아 지도 검색 결과로 연결합니다.</p>}
             </>
@@ -780,21 +780,6 @@ export function DesktopStore() {
             </>
           )}
 
-          {tab === "photos" && (
-            <>
-              <h2 className={h2}>사진</h2>
-              <ReviewPhotos reviews={reviewData.reviews} />
-            </>
-          )}
-
-          {tab === "map" && (
-            <>
-              <h2 className={h2}>지도</h2>
-              <StoreMap store={s} className="mb-5 h-[420px] w-full overflow-hidden rounded-2xl bg-wash" />
-              {s.address && <p className="mt-4 mb-4 text-[14px] text-ink2">{s.address}</p>}
-              <MapButton store={s} />
-            </>
-          )}
         </div>
 
         <aside className={cx(panel, "sticky top-[108px] px-6 py-6")}>
