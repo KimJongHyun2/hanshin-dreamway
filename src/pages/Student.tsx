@@ -653,7 +653,14 @@ function Row({ label, value }: { label: string; value?: string }) {
   )
 }
 
-// ───────── 수첩: 도장 여섯 칸 ─────────
+// ───────── 수첩: 가게마다 도장 여섯 칸 ─────────
+
+const PER_STORE = 6
+// 몇 번째 도장에 무엇을 주는지 (시험용)
+const GIFTS: Record<number, { emoji: string; label: string }> = {
+  3: { emoji: "🥤", label: "콜라" },
+  6: { emoji: "👑", label: "쿠오 왕관" },
+}
 
 export function StudentBook() {
   const stores = useStores()
@@ -662,6 +669,9 @@ export function StudentBook() {
   const [code, setCode] = useState("")
   const navigate = useNavigate()
   const done = got.size === STORES.length
+  const [open, setOpen] = useState<string | null>(null)
+  const openStore = stores.find((s) => s.id === open)
+  const openStamps = stamps.filter((x) => x.storeId === open).sort((a, b) => a.at - b.at)
 
   // 코드를 넣어도 QR을 찍은 것과 같은 길로 간다 (가게 이야기 → 도장)
   const submit = (e: FormEvent) => {
@@ -683,20 +693,60 @@ export function StudentBook() {
         <ul className="grid grid-cols-3 gap-x-2 gap-y-6">
           {stores.map((store, i) => {
             const stamp = got.get(store.id)
+            const n = stamps.filter((x) => x.storeId === store.id).length
             return (
               <li key={store.id}>
-                <Link to={`/s/store/${store.id}`} className="flex flex-col items-center gap-2 rounded-2xl">
+                <button
+                  type="button"
+                  onClick={() => setOpen(open === store.id ? null : store.id)}
+                  aria-expanded={open === store.id}
+                  className={cx("flex w-full flex-col items-center gap-2 rounded-2xl py-1", open === store.id && "bg-wash")}
+                >
                   <Seal name={store.name} at={stamp?.at} index={i + 1} size={72} logo={store.logo} />
                   <span className={cx("text-center text-[13px] font-semibold", stamp ? "text-ink" : "text-ink3")}>
                     {store.name}
-                    <span className="sr-only">{stamp ? " 도장 찍음" : " 아직"}</span>
                   </span>
-                </Link>
+                  <span className="text-[12px] text-ink3 tabular-nums">
+                    {Math.min(n, PER_STORE)} / {PER_STORE}
+                  </span>
+                </button>
               </li>
             )
           })}
         </ul>
       </div>
+
+      {/* 고른 가게의 도장 여섯 칸 */}
+      {openStore && (
+        <div className="mt-4 rounded-3xl bg-card px-4 py-6">
+          <p className="px-1 text-[17px] font-bold">{openStore.name} 도장</p>
+          <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-6">
+            {Array.from({ length: PER_STORE }, (_, k) => {
+              const s = openStamps[k]
+              const gift = GIFTS[k + 1]
+              return (
+                <li key={k} className="flex flex-col items-center gap-2">
+                  <div className="relative">
+                    <Seal name={openStore.name} at={s?.at} index={k + 1} size={64} logo={openStore.logo} />
+                    {gift && (
+                      <span
+                        aria-label={gift.label}
+                        className={cx(
+                          "absolute -top-1 -right-2 grid size-7 place-items-center rounded-full bg-card text-[15px]",
+                          s ? "ring-2 ring-leaf" : "ring-1 ring-line",
+                        )}
+                      >
+                        {gift.emoji}
+                      </span>
+                    )}
+                  </div>
+                  {gift && <span className="text-[12px] font-semibold text-leaf">{gift.label}</span>}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       <section className="mt-8">
         <SectionTitle>도장 찍기</SectionTitle>
