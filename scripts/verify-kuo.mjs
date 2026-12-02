@@ -35,7 +35,7 @@ try {
     const camera = new THREE.OrthographicCamera(-1.72, 1.72, 2.13, -2.13, 0.1, 50)
     camera.position.set(0, 0.7, 10)
     camera.lookAt(0, 0.7, 0)
-    const model = buildKuo(false)
+    const model = buildKuo(false, 3)
     scene.add(model.root)
     window.review = { THREE, scene, camera, renderer, model }
     const meshes = []
@@ -46,7 +46,8 @@ try {
       meshes.push(pos.count)
     })
     // The four body material regions must still form one closed welded surface.
-    const parts = model.root.children.filter(o => o.isMesh).slice(0, 4)
+    const parts = []
+    model.root.traverse(o => { if (o.isSkinnedMesh) parts.push(o) })
     const vertices = new Map(), edges = new Map(), graph = new Map()
     let maxSeamNormalError = 0
     for (const mesh of parts) {
@@ -149,7 +150,7 @@ try {
   await app.goto(`${origin}/#/s/kuo?yaw=0`)
   await app.reload()
   await app.waitForLoadState('networkidle')
-  await app.getByRole('textbox', { name: '별명', exact: true }).fill('조형확인')
+  await app.getByRole('textbox', { name: '닉네임', exact: true }).fill('조형확인')
   await app.getByRole('button', { name: '가입하기', exact: true }).click()
   await app.getByRole('button', { name: /꾸미기/ }).click()
   const jacketButton = app.getByRole('button', { name: /과잠/ })

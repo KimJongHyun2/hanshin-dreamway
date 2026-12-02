@@ -4,7 +4,7 @@
 // 폰 너비로 만든 화면(꿈길, 코스, 수첩, 쿠오)은 넓은 화면에서도 가운데에 폰 너비 그대로 놓습니다.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
-import { Link, Outlet, useLocation, useParams } from "react-router-dom"
+import { Link, Outlet, useLocation, useParams, useSearchParams } from "react-router-dom"
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
@@ -40,7 +40,7 @@ import { useRecommendation } from "@/lib/recommend"
 import { useWeather } from "@/lib/weather"
 import { HeroSlides } from "@/pages/HeroSlides"
 import { MenuBook } from "@/pages/MenuBook"
-import { levelOf } from "@/pages/Kuo"
+import { levelOf, stageOf } from "@/pages/Kuo"
 import { Reviews, reviewCount } from "@/pages/Reviews"
 import { StoreMap } from "@/pages/StoreMap"
 import { useReviews } from "@/lib/reviews"
@@ -313,17 +313,23 @@ function Play() {
 /** 홈에 놓는 움직이는 쿠오. 끌어서 돌릴 수 있고, 지금 입고 있는 꾸미기를 그대로 보여 준다. */
 function KuoPreview() {
   const { kuo } = useAppState()
+  const [params] = useSearchParams()
   const box = useRef<HTMLDivElement>(null)
   const stage = useRef<KuoStage | null>(null)
   const wear = useRef(kuo.wear)
   wear.current = kuo.wear
+  const stageParam = params.get("stage")
+  const growth = stageParam === "1" || stageParam === "2" || stageParam === "3"
+    ? Number(stageParam) as 1 | 2 | 3 : stageOf(levelOf(kuo.fed.length).level)
+  const liveGrowth = useRef(growth)
+  liveGrowth.current = growth
 
   useEffect(() => {
     let gone = false
     import("@/kuo3d")
       .then(({ mountKuo }) => {
         if (gone || !box.current) return
-        stage.current = mountKuo(box.current)
+        stage.current = mountKuo(box.current, liveGrowth.current)
         stage.current?.setWear(wear.current)
       })
       .catch(() => {})
@@ -337,6 +343,7 @@ function KuoPreview() {
   useEffect(() => {
     stage.current?.setWear(kuo.wear)
   }, [kuo.wear])
+  useEffect(() => { stage.current?.setStage(growth) }, [growth])
 
   return <div ref={box} role="img" aria-label="쿠오" className="h-[200px] min-w-0 shrink-0 basis-[46%]" />
 }

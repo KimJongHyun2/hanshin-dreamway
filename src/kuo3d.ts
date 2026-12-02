@@ -4,9 +4,11 @@
 import * as THREE from "three"
 
 import { buildKuo, type KuoWear } from "./kuoModel"
+import { KUO_DIMENSIONS, type GrowthStage } from "./kuoSoft"
 
 export type KuoStage = {
   setWear: (wear: KuoWear) => void
+  setStage: (stage: GrowthStage) => void
   /** 밥을 먹었을 때: 한 번 뛰면서 돈다 */
   cheer: () => void
   setWalking: (walking: boolean) => void
@@ -19,7 +21,7 @@ export type KuoStage = {
  * fixedYaw를 주면 그 각도로 세워 두고 움직이지 않는다 (옆·뒤 모습을 확인할 때).
  * clay가 참이면 색과 무늬를 빼고 한 가지 색으로만 그린다 (형태만 확인할 때).
  */
-export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoStage | null {
+export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: number, clay = false): KuoStage | null {
   let renderer: THREE.WebGLRenderer
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -46,14 +48,24 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
   rim.position.set(-3, 2, -3)
   scene.add(rim)
 
-  const kuo = buildKuo(clay)
+  let currentStage = growth
+  let wear: KuoWear = {}
+  let kuo = buildKuo(clay, growth)
   scene.add(kuo.root)
-  const rigHelper = new THREE.SkeletonHelper(kuo.root)
-  rigHelper.visible = false
-  const rigMaterials = Array.isArray(rigHelper.material) ? rigHelper.material : [rigHelper.material]
-  for (const material of rigMaterials) material.depthTest = false
-  rigHelper.renderOrder = 10
-  scene.add(rigHelper)
+  const makeHelper = () => {
+    const helper = new THREE.SkeletonHelper(kuo.root)
+    helper.visible = false
+    for (const material of [helper.material].flat()) material.depthTest = false
+    helper.renderOrder = 10
+    scene.add(helper)
+    return helper
+  }
+  const disposeHelper = (helper: THREE.SkeletonHelper) => {
+    scene.remove(helper)
+    helper.geometry.dispose()
+    for (const material of [helper.material].flat()) material.dispose()
+  }
+  let rigHelper = makeHelper()
   if (clay) scene.overrideMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d3ea, roughness: 1 })
 
   // 바닥 그림자
@@ -67,6 +79,12 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
   shadow.position.x = 0.25
   scene.add(shadow)
 
+  // 세 단계 모두 원본의 카메라와 바닥을 공유한다.
+  const fitCamera = () => {
+    camera.position.set(0, 1.1, 11.4)
+    camera.lookAt(0, 0.8, 0)
+    camera.updateProjectionMatrix()
+  }
   const resize = () => {
     const w = el.clientWidth
     const h = el.clientHeight
@@ -75,7 +93,7 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
     renderer.domElement.style.width = `${w}px`
     renderer.domElement.style.height = `${h}px`
     camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    fitCamera()
   }
   const observer = new ResizeObserver(resize)
   observer.observe(el)
@@ -131,7 +149,7 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
       // A small oval fits the existing mobile stage. Travel speed matches the
       // shortened source stride (~0.52 units per 1.33-second walk cycle).
       const tangentLength = Math.hypot(0.7 * Math.cos(routeAngle), 0.35 * Math.sin(routeAngle))
-      routeAngle += 0.39 * dt / tangentLength
+      routeAngle += 0.39 * kuo.rig.strideScale * dt / tangentLength
       kuo.root.position.x = 0.7 * Math.sin(routeAngle)
       kuo.root.position.z = 0.35 * (1 - Math.cos(routeAngle))
     }
@@ -143,23 +161,45 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
       const p = (t - cheerAt) / 0.9
       if (p >= 1) cheerAt = -1
       else {
-        jump = Math.sin(p * Math.PI) * 0.55
+        jump = Math.sin(p * Math.PI) * 0.55 * KUO_DIMENSIONS[currentStage].size
         spin = p * Math.PI * 2
       }
     }
     const breath = still || walking ? 0 : Math.sin(t * 2.2)
     kuo.root.rotation.y = yaw + heading + spin + (still || dragging || walking ? 0 : Math.sin(t * 0.8) * 0.12)
-    kuo.root.position.y = jump + breath * 0.025
+    kuo.root.position.y = jump + breath * 0.025 * KUO_DIMENSIONS[currentStage].size
     kuo.root.scale.set(1 - breath * 0.012, 1 + breath * 0.018, 1 - breath * 0.012)
-    shadow.scale.set(1.25 * (1 - jump * 0.5), 0.9 * (1 - jump * 0.5), 1)
-    shadow.position.x = kuo.root.position.x + 0.25
+    const size = KUO_DIMENSIONS[currentStage].size
+    shadow.scale.set(1.25 * size * (1 - jump * 0.5), 0.9 * size * (1 - jump * 0.5), 1)
+    shadow.position.x = kuo.root.position.x + 0.25 * size
     shadow.position.z = kuo.root.position.z
     renderer.render(scene, camera)
   }
   tick()
 
   return {
-    setWear: kuo.setWear,
+    setWear: (value) => { wear = { ...value }; kuo.setWear(wear) },
+    setStage: (value) => {
+      if (value === currentStage) return
+      const before = performance.now()
+      const next = buildKuo(clay, value)
+      next.setWear(wear)
+      next.root.position.copy(kuo.root.position)
+      next.root.quaternion.copy(kuo.root.quaternion)
+      next.root.scale.copy(kuo.root.scale)
+      const rigVisible = rigHelper.visible
+      disposeHelper(rigHelper)
+      scene.remove(kuo.root)
+      kuo.dispose()
+      kuo = next
+      currentStage = value
+      scene.add(kuo.root)
+      rigHelper = makeHelper()
+      rigHelper.visible = rigVisible
+      if (cheerAt >= 0) cheerAt += (performance.now() - before) / 1000
+      previous = performance.now()
+      fitCamera()
+    },
     setWalking: (value) => { walking = value },
     setRigVisible: (value) => { rigHelper.visible = value },
     cheer: () => {
@@ -172,20 +212,10 @@ export function mountKuo(el: HTMLElement, fixedYaw?: number, clay = false): KuoS
       canvas.removeEventListener("pointermove", move)
       canvas.removeEventListener("pointerup", up)
       canvas.removeEventListener("pointercancel", up)
-      kuo.rig.dispose()
-      rigHelper.geometry.dispose()
-      for (const material of rigMaterials) material.dispose()
-      scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose()
-          const materials = new Set<THREE.MeshStandardMaterial>([o.material, ...(o.userData.alternateMaterials ?? [])])
-          for (const m of materials) {
-            if (!m.isMaterial) continue
-            m.map?.dispose()
-            m.dispose()
-          }
-        }
-      })
+      kuo.dispose()
+      disposeHelper(rigHelper)
+      shadow.geometry.dispose()
+      shadow.material.dispose()
       renderer.dispose()
       if (scene.overrideMaterial) scene.overrideMaterial.dispose()
       canvas.remove()

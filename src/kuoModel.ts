@@ -17,7 +17,7 @@
 import * as THREE from "three"
 import { rigKuo } from "./kuoRig"
 
-import { HEAD, TORSO, buildSoftBody, headSurface, tailCurve, tailR, torsoSurface } from "./kuoSoft"
+import { createSoftShape, type GrowthStage } from "./kuoSoft"
 
 const HEX = {
   skin: "#cfc7ea",
@@ -144,8 +144,6 @@ function faceLine(lon: number) {
   return THREE.MathUtils.lerp(mouth, SIDE_LINE, smooth(0.36, 0.52, a))
 }
 
-/** 머리 겉면의 한 점 (머리 중심 기준) */
-const headPoint = headSurface
 
 function paintHead() {
   return paint(HEX.skin, (g) => {
@@ -298,9 +296,12 @@ export type KuoModel = {
   root: THREE.Group
   setWear: (wear: KuoWear) => void
   rig: ReturnType<typeof rigKuo>
+  dispose: () => void
 }
 
-export function buildKuo(clay = false): KuoModel {
+export function buildKuo(clay = false, stage: GrowthStage = 1): KuoModel {
+  const shape = createSoftShape(stage)
+  const { HEAD, TORSO, dimensions: d, bodyPoint, armPoint, buildSoftBody, headSurface: headPoint, tailCurve, tailR, torsoSurface } = shape
   const root = new THREE.Group()
 
   // ── 머리
@@ -358,7 +359,7 @@ export function buildKuo(clay = false): KuoModel {
   for (const side of [-1, 1]) {
     line(faceLine, side * 0.53, side * 0.97)
     // 눈: 세로로 긴 검은 타원
-    stick(ball(1, C.ink, [0, 0, 0], [0.058, 0.092, 0.014]), side * 0.28, -0.15, 0.004, expression)
+    stick(ball(1, C.ink, [0, 0, 0], [0.058 * d.eyeX, 0.092 * d.eyeY, 0.014]), side * 0.28, -0.15, 0.004, expression)
     // 콧구멍
     stick(ball(1, C.ink, [0, 0, 0], [0.019, 0.017, 0.008]), side * 0.04, -0.29, 0.003, expression)
 
@@ -368,14 +369,15 @@ export function buildKuo(clay = false): KuoModel {
     const edge = new THREE.Mesh(new THREE.ShapeGeometry(toothShape(0.084, 0.18)), new THREE.MeshBasicMaterial({ color: C.ink }))
     edge.position.set(0, 0.006, -0.002)
     fang.add(tooth, edge)
+    fang.scale.setScalar(d.fang)
     stick(fang, side * FANG_LON, faceLine(FANG_LON) + 0.012, 0.006, expression)
   }
 
   // 머리 꼭대기의 큰 뿔과 뒤통수의 둥글납작한 돌기들 (위에서 아래로 점점 작아진다)
-  const crest = stick(knob(0.36, 0.38, C.dark, 0.55), Math.PI, 1.38, -0.03)
-  stick(knob(0.33, 0.17, C.dark, 0.25), Math.PI, 0.72, -0.01)
-  stick(knob(0.27, 0.15, C.dark, 0.25), Math.PI, 0.16, -0.01)
-  stick(knob(0.19, 0.11, C.dark, 0.25), Math.PI, -0.5, -0.01)
+  const crest = stick(knob(0.36 * d.crest, 0.38 * d.crest, C.dark, 0.55), Math.PI, 1.38, -0.03)
+  stick(knob(0.33 * d.crest, 0.17 * d.crest, C.dark, 0.25), Math.PI, 0.72, -0.01)
+  stick(knob(0.27 * d.crest, 0.15 * d.crest, C.dark, 0.25), Math.PI, 0.16, -0.01)
+  stick(knob(0.19 * d.crest, 0.11 * d.crest, C.dark, 0.25), Math.PI, -0.5, -0.01)
 
   // ── 소매 끝: 흰 띠에 어두운 줄 (과잠을 입었을 때만)
   const cuffs: THREE.Object3D[] = []
@@ -388,7 +390,8 @@ export function buildKuo(clay = false): KuoModel {
       cuff.add(stripe)
     }
     cuff.rotation.set(Math.PI / 2, side * 0.28, 0)
-    cuff.position.set(side * 1.1, -0.4, 0.07)
+    cuff.position.copy(armPoint(side * 1.1, -0.4, 0.07))
+    cuff.scale.set(d.width, d.depth, d.armHeight)
     cuffs.push(cuff)
     root.add(cuff)
   }
@@ -430,7 +433,8 @@ export function buildKuo(clay = false): KuoModel {
   brim.rotation.x = 0.2
   cap.add(brim)
   cap.add(ball(0.08, C.white, [0, 0.5, 0]))
-  cap.position.set(0, 0.5, 0.02)
+  cap.position.set(0, 0.5 * d.head, 0.02 * d.head)
+  cap.scale.setScalar(d.head)
   cap.rotation.x = -0.06
   head.add(cap)
 
@@ -444,7 +448,8 @@ export function buildKuo(clay = false): KuoModel {
     crown.add(spike)
     crown.add(ball(0.04, C.red, [Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4]))
   }
-  crown.position.set(0, 0.9, 0.35)
+  crown.position.set(0, 0.9 * d.head, 0.35 * d.head)
+  crown.scale.setScalar(d.head)
   crown.rotation.x = 0.4
   head.add(crown)
 
@@ -458,7 +463,13 @@ export function buildKuo(clay = false): KuoModel {
   drop.position.set(0.3, -0.28, 0.8)
   drop.rotation.set(-0.15, 0, -0.1)
   scarf.add(drop)
-  scarf.position.set(0, 0.38, 0.02)
+  scarf.position.copy(bodyPoint(0, 0.38, 0.02))
+  scarf.scale.set(d.width, d.height, d.depth)
+  if (stage < 3) {
+    // 큰 아기 턱 아래로 내리고 가슴 앞에 놓는다.
+    scarf.position.y = HEAD[1] - 1.08 * d.head
+    drop.position.z += 0.08
+  }
   root.add(scarf)
 
   const setWear = (wear: KuoWear) => {
@@ -474,6 +485,25 @@ export function buildKuo(clay = false): KuoModel {
   }
   setWear({})
 
-  const rig = rigKuo(root, [skinHead, torso, skinArms, skinPale], head, cuffs)
-  return { root, setWear, rig }
+  const rig = rigKuo(root, [skinHead, torso, skinArms, skinPale], head, cuffs, shape)
+  const dispose = () => {
+    rig.dispose()
+    const materials = new Set<THREE.Material>()
+    root.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return
+      o.geometry.dispose()
+      for (const m of [o.material, ...(o.userData.alternateMaterials ?? [])].flat()) materials.add(m)
+    })
+    for (const material of materials) {
+      if ("map" in material) (material.map as THREE.Texture | null)?.dispose()
+      material.dispose()
+    }
+  }
+  // 같은 바닥에서 체형과 함께 자란다.
+  const display = new THREE.Group()
+  display.userData.stage = stage
+  display.add(root)
+  root.scale.setScalar(d.size)
+  root.position.y = -1.23 * (1 - d.size)
+  return { root: display, setWear, rig, dispose }
 }

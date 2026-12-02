@@ -107,8 +107,12 @@ export function StudentKuo() {
     }
     return picked
   }, [adminTest, testWear, tryOn, kuo.wear])
-  const liveStageOptions = useRef({ wear, walking, showRig: adminTest && showRig })
-  liveStageOptions.current = { wear, walking, showRig: adminTest && showRig }
+  // ?stage=2로 저장값을 바꾸지 않고 체형을 확인한다.
+  const stageParam = params.get("stage")
+  const growth = stageParam === "1" || stageParam === "2" || stageParam === "3"
+    ? Number(stageParam) as 1 | 2 | 3 : stageOf(levelOf(activeKuo.fed.length).level)
+  const liveStageOptions = useRef({ wear, walking, growth, showRig: adminTest && showRig })
+  liveStageOptions.current = { wear, walking, growth, showRig: adminTest && showRig }
 
   // 3D는 이 화면에 들어올 때만 불러온다
   useEffect(() => {
@@ -117,7 +121,7 @@ export function StudentKuo() {
       .then(({ mountKuo }) => {
         if (gone || !box.current) return
         const yaw = Number(params.get("yaw"))
-        stage.current = mountKuo(box.current, params.has("yaw") && Number.isFinite(yaw) ? yaw : undefined, params.has("clay"))
+        stage.current = mountKuo(box.current, liveStageOptions.current.growth, params.has("yaw") && Number.isFinite(yaw) ? yaw : undefined, params.has("clay"))
         if (!stage.current) setNo3d(true)
         else {
           stage.current.setWear(liveStageOptions.current.wear)
@@ -139,6 +143,7 @@ export function StudentKuo() {
   }, [wear])
 
   useEffect(() => { stage.current?.setWalking(walking) }, [walking])
+  useEffect(() => { stage.current?.setStage(growth) }, [growth])
   useEffect(() => { stage.current?.setRigVisible(adminTest && showRig) }, [adminTest, showRig])
 
   const foods = kuoFoods(stamps, kuo.fed)

@@ -17,7 +17,8 @@ try {
     const { buildKuo } = await import('/src/kuoModel.ts')
     const model = buildKuo()
     model.setWear({ body: 'jacket' })
-    const meshes = model.root.children.filter(o => o.isSkinnedMesh)
+    const meshes = []
+    model.root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o) })
     const before = new THREE.Vector3(), after = new THREE.Vector3()
     model.root.updateMatrixWorld(true)
     model.rig.skeleton.update()
