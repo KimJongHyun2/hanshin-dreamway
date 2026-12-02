@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react"
 
 import { STORES, type MenuItem, type Store } from "@/data/stores"
+import type { KuoWear } from "@/kuoModel"
 import { supabase } from "@/lib/supabase"
 
 export type Role = "student" | "owner" | "admin"
@@ -48,8 +49,17 @@ type State = {
   favorites: string[]
   /** 꿈길에 가입한 사람. 로그인했으면 서버의 회원 정보(profiles)와 같다 */
   member: Member | null
-  /** 쿠오 키우기. fed = 먹이를 준 기록, wear = 지금 쓰고 있는 꾸미기 (머리 하나, 몸 하나) */
-  kuo: { fed: { storeId: string; at: number }[]; wear: { head?: string; body?: string } }
+  /** 쿠오 키우기. fed = 먹이를 준 기록, wear = 지금 쓰고 있는 꾸미기 (칸마다 하나) */
+  kuo: { fed: { storeId: string; at: number }[]; wear: KuoWear }
+  /** 내가 리뷰를 쓴 가게. 쿠오 꾸미기(첫 리뷰 선물)에 쓴다 */
+  reviewed: string[]
+}
+
+/** 예전에는 목도리를 몸 칸에 입었다. 그 기록은 목 칸으로 옮겨 읽는다 */
+function fixWear(wear: KuoWear | null | undefined): KuoWear {
+  if (!wear) return {}
+  if (wear.body !== "scarf") return wear
+  return { ...wear, body: undefined, neck: wear.neck ?? "scarf" }
 }
 
 const KEY = "dreamway:v2"
@@ -75,6 +85,7 @@ const SEED: State = {
   favorites: [],
   member: null,
   kuo: { fed: [], wear: {} },
+  reviewed: [],
 }
 
 function read(): State {
@@ -82,7 +93,7 @@ function read(): State {
     const raw = localStorage.getItem(KEY)
     if (!raw) return SEED
     const saved = JSON.parse(raw) as Partial<State>
-    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: saved.kuo?.wear ?? {} } }
+    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: fixWear(saved.kuo?.wear) }, reviewed: saved.reviewed ?? [] }
   } catch {
     return SEED
   }
@@ -145,12 +156,13 @@ const BACK = "dreamway:back"
 /** 서버에서 내 회원 정보, 도장, 쿠오 기록을 가져와 화면에 쓰는 값을 바꾼다. */
 async function loadMine(userId: string) {
   if (!supabase) return
-  const [profile, stamps, fed, admin, coupons] = await Promise.all([
+  const [profile, stamps, fed, admin, coupons, reviewed] = await Promise.all([
     supabase.from("profiles").select("nick, email, phone, notify, wear, favorites, created_at").eq("id", userId).maybeSingle(),
     supabase.from("stamps").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.from("kuo_fed").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.rpc("my_role"),
     supabase.from("coupon_uses").select("store_id, kind, at").eq("user_id", userId),
+    supabase.rpc("my_reviewed"),
   ])
   if (account.userId !== userId) return
   if (profile.error || stamps.error || fed.error) {
@@ -177,7 +189,9 @@ async function loadMine(userId: string) {
     stamps: rows(stamps.data),
     // 쿠폰 표(coupons.sql)가 아직 없으면 빈 채로 둔다
     coupons: (coupons.data ?? []).map((r) => ({ storeId: r.store_id, kind: r.kind, at: Date.parse(r.at) })),
-    kuo: { fed: rows(fed.data), wear: p?.wear ?? {} },
+    kuo: { fed: rows(fed.data), wear: fixWear(p?.wear) },
+    // reviews-rules.sql을 아직 실행하지 않았으면 빈 채로 둔다
+    reviewed: ((reviewed.data ?? []) as unknown[]).map(String),
     favorites,
   }))
   if (p && favorites.length !== saved.length) pushProfile({ favorites })
@@ -213,7 +227,7 @@ if (supabase) {
     if (!user) {
       account = { ready: true, failed: false, userId: null, email: null }
       // 로그인하지 않은 기기에는 도장과 쿠오 기록을 남겨 두지 않는다. 관심 매장은 로그인 없이도 쓰므로 둔다.
-      update((s) => ({ ...s, stamps: [], coupons: [], member: null, kuo: { fed: [], wear: {} } }))
+      update((s) => ({ ...s, stamps: [], coupons: [], member: null, kuo: { fed: [], wear: {} }, reviewed: [] }))
       return
     }
     if (back != null) entering = true
@@ -429,9 +443,17 @@ export function feedKuo(storeId: string) {
   })
 }
 
-export function wearKuo(slot: "head" | "body", itemId: string | null) {
+export function wearKuo(slot: keyof KuoWear, itemId: string | null) {
   update((s) => ({ ...s, kuo: { ...s.kuo, wear: { ...s.kuo.wear, [slot]: itemId ?? undefined } } }))
   pushProfile({ wear: state.kuo.wear })
+}
+
+/** 리뷰를 쓰거나 지웠을 때 내가 리뷰를 쓴 가게 목록을 고친다 */
+export function setReviewed(storeId: string, on: boolean) {
+  update((s) => {
+    const rest = s.reviewed.filter((id) => id !== storeId)
+    return { ...s, reviewed: on ? [...rest, storeId] : rest }
+  })
 }
 
 // ───────── 모두가 같이 보는 것: 소식, 오늘의 영업 상태, 사장님이 고친 가게 정보 ─────────

@@ -1,7 +1,7 @@
 ﻿import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 
-import { REVIEW_ACCEPT, REVIEW_LIMITS, checkFiles, useReviews, type Media, type Review } from "@/lib/reviews"
+import { REVIEW_ACCEPT, REVIEW_LIMITS, bodyLength, checkFiles, useReviews, type Media, type Review } from "@/lib/reviews"
 import { useAccount, useAppState } from "@/lib/state"
 import { Btn, btn, cx, dateOnly, fieldClass, toast } from "@/ui"
 
@@ -51,6 +51,8 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
   const signedUp = account.userId != null && member != null
   const stamped = stamps.some((s) => s.storeId === storeId)
   const same = mine != null && nick.trim() === mine.nick && body.trim() === mine.body && files.length === 0 && keep.length === mine.media.length
+  const counted = bodyLength(body)
+  const short = counted < REVIEW_LIMITS.bodyMin
 
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const all = [...files, ...Array.from(e.target.files ?? [])]
@@ -62,7 +64,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!nick.trim() || !body.trim()) return
+    if (!nick.trim() || short) return
     setBusy(true)
     const result = await save(nick.trim(), body.trim(), keep, files)
     setBusy(false)
@@ -77,7 +79,9 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
             ? "가입을 마친 뒤에 쓸 수 있어요"
             : result === "bad-media"
               ? "첨부한 파일을 다시 확인해 주세요"
-              : "리뷰를 올리지 못했어요. 잠시 뒤에 다시 해 주세요",
+              : result === "bad-body"
+                ? `후기는 공백 빼고 ${REVIEW_LIMITS.bodyMin}자 이상 써 주세요`
+                : "리뷰를 올리지 못했어요. 잠시 뒤에 다시 해 주세요",
     )
   }
 
@@ -130,8 +134,13 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
             placeholder="어떤 메뉴를 드셨나요? 맛과 방문 경험을 자유롭게 적어 주세요."
             className={fieldClass}
           />
-          <p className="mt-1 px-1 text-right text-[13px] text-ink3 tabular-nums">
-            {body.length.toLocaleString("ko-KR")} / {REVIEW_LIMITS.body.toLocaleString("ko-KR")}
+          <p className="mt-1 flex justify-between gap-3 px-1 text-[13px] text-ink3 tabular-nums">
+            <span className={cx(short && body.trim() && "text-seal")}>
+              {short ? `공백 빼고 ${REVIEW_LIMITS.bodyMin}자 이상 · 지금 ${counted}자` : `공백 빼고 ${counted}자`}
+            </span>
+            <span>
+              {body.length.toLocaleString("ko-KR")} / {REVIEW_LIMITS.body.toLocaleString("ko-KR")}
+            </span>
           </p>
 
           {(keep.length > 0 || previews.length > 0) && (
@@ -179,7 +188,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
               >
                 취소
               </Btn>
-              <Btn type="submit" tone="leaf" size="sm" disabled={busy || !nick.trim() || !body.trim() || same}>
+              <Btn type="submit" tone="leaf" size="sm" disabled={busy || !nick.trim() || short || same}>
                 {busy ? "올리는 중" : mine ? "고치기" : "리뷰 등록"}
               </Btn>
             </span>

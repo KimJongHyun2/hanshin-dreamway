@@ -1,16 +1,19 @@
-// 가게 리뷰. 서버(Supabase)에만 있고 기기에는 저장하지 않는다. 테이블과 함수는 supabase/reviews.sql, reviews-media.sql, reviews-nick.sql.
+// 가게 리뷰. 서버(Supabase)에만 있고 기기에는 저장하지 않는다. 테이블과 함수는 supabase/reviews*.sql.
 // 리뷰는 모두에게 보이고, 그 가게에서 도장을 받은 회원만 한 가게에 하나씩 쓸 수 있다.
 // 사진·동영상은 Supabase Storage(review-media)에 올리고 리뷰에는 경로만 적는다.
 
 import { useEffect, useState } from "react"
 
-import { useAccount } from "@/lib/state"
+import { setReviewed, useAccount } from "@/lib/state"
 import { supabase } from "@/lib/supabase"
 
 const BUCKET = "review-media"
 
-// 글은 300자까지 (서버는 2,000자까지 받지만 리뷰에 그만큼은 필요 없어서 앱에서 줄였다). 첨부 조건은 교수님 웹과 같은 값
-export const REVIEW_LIMITS = { nick: 10, body: 300, files: 5, imageMb: 5, videoMb: 30, totalMb: 50 }
+// 글은 공백 빼고 bodyMin자 이상, 전체 body자 이하 (서버도 같은 값으로 막는다: reviews-rules.sql)
+export const REVIEW_LIMITS = { nick: 10, bodyMin: 20, body: 300, files: 5, imageMb: 5, videoMb: 30, totalMb: 50 }
+
+/** 최소 글자 수를 셀 때 쓰는 길이. 공백은 세지 않는다 */
+export const bodyLength = (body: string) => [...body.replace(/\s/g, "")].length
 const TYPES: Record<string, { kind: "image" | "video"; ext: string }> = {
   "image/jpeg": { kind: "image", ext: "jpg" },
   "image/png": { kind: "image", ext: "png" },
@@ -109,6 +112,7 @@ export function useReviews(storeId: string) {
     // 고치면서 뺀 첨부는 저장소에서도 지운다
     const dropped = (mine?.media ?? []).filter((m) => !keep.some((k) => k.path === m.path)).map((m) => m.path)
     if (dropped.length) await store.remove(dropped)
+    setReviewed(storeId, true)
     reload()
     return "saved"
   }
@@ -119,6 +123,7 @@ export function useReviews(storeId: string) {
     const { error } = await supabase.rpc("delete_review", { p_store: storeId })
     if (error) return false
     if (paths.length) await supabase.storage.from(BUCKET).remove(paths)
+    setReviewed(storeId, false)
     reload()
     return true
   }

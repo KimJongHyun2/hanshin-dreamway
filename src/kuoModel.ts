@@ -291,7 +291,8 @@ function paintJacket(hemLat: number) {
 
 // ───────── 메시 빚기 ─────────
 
-export type KuoWear = { head?: string; body?: string }
+/** 꾸미기 칸. 칸마다 하나만 입는다 */
+export type KuoWear = { head?: string; face?: string; neck?: string; body?: string; back?: string }
 
 export type KuoModel = {
   root: THREE.Group
@@ -465,7 +466,7 @@ export function buildKuo(clay = false): KuoModel {
     cap.visible = wear.head === "cap"
     crown.visible = wear.head === "crown"
     crest.visible = wear.head !== "cap"
-    scarf.visible = wear.body === "scarf"
+    scarf.visible = wear.neck === "scarf"
     torso.material = coated ? coat : bodyMaterial
     backDot.visible = !coated
     for (const cuff of cuffs) cuff.visible = coated

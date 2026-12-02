@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { HangerIcon, RiceBowl01Icon } from "@hugeicons/core-free-icons"
 
+import { STORES } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
-import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAppState, useStores, wearKuo } from "@/lib/state"
+import type { KuoWear } from "@/kuoModel"
+import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
 // ───────── 쿠오 키우기 ─────────
 // 도장을 받을 때마다 그 가게의 먹이가 하나 생기고, 먹이를 주면 쿠오가 자란다.
-// 처음에는 맨몸이고, 꿈길에 가입하면 선물로 과잠을 받는다. 나머지 꾸미기는 다녀온 가게 수에 따라 열린다.
+// 처음에는 맨몸이고, 꿈길에 가입하면 선물로 과잠을 받는다. 나머지 꾸미기는 도장·리뷰·성장에 따라 열린다.
 //
-// 아래 숫자, 단계 이름, 꾸미기 종류는 화면을 보려고 넣은 임시 값입니다. 정해지면 여기만 바꾸면 됩니다.
-// 쿠오 모형은 kuo3d.ts 에 있습니다.
+// 아래 숫자, 단계 이름, 꾸미기 종류는 바꿀 수 있는 값입니다. 바꿀 때는 여기만 고치면 됩니다.
+// 쿠오 모형은 kuo3d.ts, kuoModel.ts 에 있습니다.
 
 /** at = 그 단계가 되는 먹이 수 (누적) */
 const LEVELS = [
@@ -22,14 +24,6 @@ const LEVELS = [
   { at: 10, name: "꿈길 대장 쿠오" },
 ]
 
-/** need = 다녀온 가게 수, "join"이면 가입 선물. slot이 같은 것은 하나만 쓸 수 있다 */
-const ITEMS = [
-  { id: "jacket", slot: "body", name: "과잠", emoji: "🧥", need: "join" },
-  { id: "cap", slot: "head", name: "모자", emoji: "🧢", need: 1 },
-  { id: "scarf", slot: "body", name: "목도리", emoji: "🧣", need: 3 },
-  { id: "crown", slot: "head", name: "왕관", emoji: "👑", need: 6 },
-] as const
-
 export function levelOf(fedCount: number) {
   let i = 0
   while (i + 1 < LEVELS.length && fedCount >= LEVELS[i + 1].at) i++
@@ -38,9 +32,44 @@ export function levelOf(fedCount: number) {
   return { level: i + 1, name: LEVELS[i].name, next, percent }
 }
 
+/** 몸의 성장 단계 (1~3). 레벨 1–2 = 1단계, 3–4 = 2단계, 5 = 3단계 */
+export function stageOf(level: number): 1 | 2 | 3 {
+  return level >= 5 ? 3 : level >= 3 ? 2 : 1
+}
+
+/** 꾸미기가 열리는지 판단할 때 쓰는 값 */
+type Progress = { member: boolean; visited: number; stamps: Stamp[]; reviewed: number; stage: number }
+
+/** 한 가게에서 받은 도장이 가장 많은 수 */
+const mostAtOneStore = (stamps: Stamp[]) => {
+  const count = new Map<string, number>()
+  for (const s of stamps) count.set(s.storeId, (count.get(s.storeId) ?? 0) + 1)
+  return Math.max(0, ...count.values())
+}
+const decemberStamp = (stamps: Stamp[]) => stamps.some((s) => new Date(s.at).getMonth() === 11)
+
+/**
+ * 꾸미기 12개. slot이 같은 것은 하나만 쓸 수 있다. hint = 잠겨 있을 때 보여 줄 조건.
+ * ready = 3D 모형이 있는지. 모형이 아직 없으면 "준비 중"으로 막아 둔다 (모형을 만들면 true로 바꾼다)
+ */
+const ITEMS: { id: string; slot: keyof KuoWear; name: string; emoji: string; hint: string; ready: boolean; open: (p: Progress) => boolean }[] = [
+  { id: "jacket", slot: "body", name: "과잠", emoji: "🧥", hint: "가입 선물", ready: true, open: (p) => p.member },
+  { id: "cap", slot: "head", name: "모자", emoji: "🧢", hint: "첫 도장", ready: true, open: (p) => p.visited >= 1 },
+  { id: "sunglasses", slot: "face", name: "선글라스", emoji: "🕶️", hint: "첫 리뷰", ready: false, open: (p) => p.reviewed >= 1 },
+  { id: "scarf", slot: "neck", name: "목도리", emoji: "🧣", hint: "3곳 가면", ready: true, open: (p) => p.visited >= 3 },
+  { id: "headphones", slot: "head", name: "헤드폰", emoji: "🎧", hint: "도장 5개", ready: false, open: (p) => p.stamps.length >= 5 },
+  { id: "backpack", slot: "back", name: "책가방", emoji: "🎒", hint: "2단계", ready: false, open: (p) => p.stage >= 2 },
+  { id: "santahat", slot: "head", name: "산타 모자", emoji: "🎅", hint: "12월 도장", ready: false, open: (p) => decemberStamp(p.stamps) },
+  { id: "santasuit", slot: "body", name: "산타 옷", emoji: "🎄", hint: "12월 도장", ready: false, open: (p) => decemberStamp(p.stamps) },
+  { id: "hoodie", slot: "body", name: "후드티", emoji: "👕", hint: "도장 10개", ready: false, open: (p) => p.stamps.length >= 10 },
+  { id: "crown", slot: "head", name: "왕관", emoji: "👑", hint: "한 가게 6번", ready: true, open: (p) => mostAtOneStore(p.stamps) >= 6 },
+  { id: "gradcap", slot: "head", name: "학사모", emoji: "🎓", hint: `${STORES.length}곳 모두`, ready: false, open: (p) => p.visited >= STORES.length },
+  { id: "wings", slot: "back", name: "날개", emoji: "🪽", hint: "3단계", ready: false, open: (p) => p.stage >= 3 },
+]
+
 export function StudentKuo() {
   const stores = useStores()
-  const { stamps, kuo, member } = useAppState()
+  const { stamps, kuo, member, reviewed } = useAppState()
   const [nick, setNick] = useState("")
   const [panel, setPanel] = useState<"feed" | "wear">("feed")
 
@@ -71,7 +100,7 @@ export function StudentKuo() {
   const wear = useMemo(() => {
     if (adminTest) return testWear
     if (!tryOn) return kuo.wear
-    const picked: { head?: string; body?: string } = {}
+    const picked: KuoWear = {}
     for (const id of tryOn.split(",")) {
       const item = ITEMS.find((i) => i.id === id)
       if (item) picked[item.slot] = item.id
@@ -117,7 +146,8 @@ export function StudentKuo() {
   const visited = firstStamps(stamps).size
   const { level, name, next, percent } = levelOf(activeKuo.fed.length)
   const pantry = adminTest ? stores : stores.filter((s) => (foods.get(s.id) ?? 0) > 0)
-  const isOpen = (item: (typeof ITEMS)[number]) => adminTest || (item.need === "join" ? member != null : visited >= item.need)
+  const progress: Progress = { member: member != null, visited, stamps, reviewed: reviewed.length, stage: stageOf(level) }
+  const isOpen = (item: (typeof ITEMS)[number]) => adminTest || item.open(progress)
   const opened = ITEMS.filter(isOpen).length
 
   const join = (e: FormEvent) => {
@@ -285,7 +315,7 @@ export function StudentKuo() {
         </section>
       ) : (
         <section className="mt-6">
-          <SectionTitle aside={adminTest ? "전체 잠금 해제" : `다녀온 가게 ${visited}곳`}>꾸미기</SectionTitle>
+          <SectionTitle aside={adminTest ? "전체 잠금 해제" : "머리·얼굴·목·몸·등 하나씩"}>꾸미기</SectionTitle>
           <ul className="grid grid-cols-4 gap-2">
             {ITEMS.map((item) => {
               const open = isOpen(item)
@@ -294,7 +324,7 @@ export function StudentKuo() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    disabled={!open}
+                    disabled={!open || !item.ready}
                     aria-pressed={on}
                     onClick={() => {
                       if (adminTest) setTestWear((previous) => ({ ...previous, [item.slot]: on ? undefined : item.id }))
@@ -305,9 +335,9 @@ export function StudentKuo() {
                       on && "ring-2 ring-[#7c5cd6] ring-inset",
                     )}
                   >
-                    <span className={cx("text-[30px] leading-none", !open && "opacity-25 grayscale")}>{item.emoji}</span>
-                    <span className="mt-2 text-[13px] font-bold">{item.name}</span>
-                    <span className="text-[11px] text-ink3">{open ? (on ? "쓰는 중" : "쓰기") : item.need === "join" ? "가입 선물" : `${item.need}곳 가면`}</span>
+                    <span className={cx("text-[30px] leading-none", (!open || !item.ready) && "opacity-25 grayscale")}>{item.emoji}</span>
+                    <span className="mt-2 w-full truncate text-center text-[13px] font-bold">{item.name}</span>
+                    <span className="w-full truncate text-center text-[11px] text-ink3">{!open ? item.hint : !item.ready ? "준비 중" : on ? "쓰는 중" : "쓰기"}</span>
                   </button>
                 </li>
               )
