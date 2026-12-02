@@ -138,8 +138,31 @@ export function useAppState(): State {
 export const serverOn = supabase != null
 
 /** ready = 로그인 여부와 내 기록을 다 확인했는지, failed = 내 기록을 불러오지 못했는지 */
-/** admin = 운영진 계정인지, ownerOf = 사장님 계정이면 맡은 가게 id (supabase/admin.sql, owners.sql). name = 카카오에서 넘어온 닉네임. 가입 화면의 닉네임 칸을 미리 채우는 데만 쓴다 */
-export type Account = { ready: boolean; failed: boolean; userId: string | null; email: string | null; name?: string; admin?: boolean; ownerOf?: string }
+/**
+ * admin = 운영진 계정인지, ownerOf = 사장님 계정이면 맡은 가게 id (supabase/admin.sql, owners.sql). name = 카카오에서 넘어온 닉네임. 가입 화면의 닉네임 칸을 미리 채우는 데만 쓴다.
+ * master = 시연용 마스터 계정인지 (supabase/master.sql). 학생 화면의 도장·쿠오가 전부 풀린다
+ */
+export type Account = { ready: boolean; failed: boolean; userId: string | null; email: string | null; name?: string; admin?: boolean; ownerOf?: string; master?: boolean }
+
+/** 마스터 계정에 채워 보여 줄 가게당 도장 수 (도장 수첩 6칸) */
+const MASTER_STAMPS = 6
+
+/**
+ * 마스터 계정은 여섯 가게 도장이 6개씩 다 있는 것처럼 보이게 한다. 오늘부터 하루씩 거슬러 하나씩.
+ * 서버에는 넣지 않는다. 넣으면 사장님·운영진 화면의 도장 통계에 잡히기 때문이다
+ */
+function withMasterStamps(real: Stamp[]): Stamp[] {
+  const all = [...real]
+  const now = new Date()
+  const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
+  for (const store of STORES)
+    for (let k = 0; k < MASTER_STAMPS; k++) {
+      const at = Math.min(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k, 12).getTime(), now.getTime() - 60_000)
+      if (all.some((s) => s.storeId === store.id && sameDay(s.at, at))) continue
+      all.push({ storeId: store.id, at })
+    }
+  return all.sort((a, b) => a.at - b.at)
+}
 
 let account: Account = { ready: !supabase, failed: false, userId: null, email: null }
 
@@ -175,8 +198,8 @@ async function loadMine(userId: string) {
   // 로그인 전에 이 기기에서 담아 둔 관심 매장은 계정으로 옮긴다
   const favorites = [...new Set([...saved, ...state.favorites])]
   const rows = (list: { store_id: string; at: string }[]) => list.map((r) => ({ storeId: r.store_id, at: Date.parse(r.at) }))
-  const role = (admin.data ?? {}) as { admin?: boolean; store?: string | null }
-  account = { ...account, ready: true, failed: false, admin: role.admin === true, ownerOf: role.store ?? undefined }
+  const role = (admin.data ?? {}) as { admin?: boolean; store?: string | null; master?: boolean }
+  account = { ...account, ready: true, failed: false, admin: role.admin === true, ownerOf: role.store ?? undefined, master: role.master === true }
   // 방금 로그인했으면 운영진은 운영진 화면, 사장님은 자기 가게 화면으로 바로 보낸다. 학생은 보던 화면 그대로
   if (entering) {
     entering = false
@@ -186,7 +209,7 @@ async function loadMine(userId: string) {
   update((s) => ({
     ...s,
     member: p ? { nick: p.nick, at: Date.parse(p.created_at), email: p.email ?? undefined, phone: p.phone ?? undefined, notify: p.notify } : null,
-    stamps: rows(stamps.data),
+    stamps: role.master ? withMasterStamps(rows(stamps.data)) : rows(stamps.data),
     // 쿠폰 표(coupons.sql)가 아직 없으면 빈 채로 둔다
     coupons: (coupons.data ?? []).map((r) => ({ storeId: r.store_id, kind: r.kind, at: Date.parse(r.at) })),
     kuo: { fed: rows(fed.data), wear: fixWear(p?.wear) },

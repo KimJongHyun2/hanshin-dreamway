@@ -6,7 +6,7 @@ import { STORES } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
+import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAccount, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
 // ───────── 쿠오 키우기 ─────────
@@ -80,6 +80,7 @@ const MAP_OPEN: Record<KuoThemeId, { hint: string; open: (p: Progress) => boolea
 export function StudentKuo() {
   const stores = useStores()
   const { stamps, kuo, member, reviewed } = useAppState()
+  const { master } = useAccount()
   const [nick, setNick] = useState("")
   const [panel, setPanel] = useState<"feed" | "wear" | "map">("feed")
 
@@ -167,9 +168,10 @@ export function StudentKuo() {
   const { level, name, next, percent } = levelOf(activeKuo.fed.length)
   const pantry = adminTest ? stores : stores.filter((s) => (foods.get(s.id) ?? 0) > 0)
   const progress: Progress = { member: member != null, visited, stamps, reviewed: reviewed.length, stage: stageOf(level) }
-  const isOpen = (item: (typeof ITEMS)[number]) => adminTest || item.open(progress)
+  // 마스터 계정(supabase/master.sql)은 꾸미기와 맵이 전부 열린다
+  const isOpen = (item: (typeof ITEMS)[number]) => adminTest || master || item.open(progress)
   const opened = ITEMS.filter(isOpen).length
-  const isMapOpen = (id: KuoThemeId) => adminTest || MAP_OPEN[id].open(progress)
+  const isMapOpen = (id: KuoThemeId) => adminTest || master || MAP_OPEN[id].open(progress)
   const mapsOpened = KUO_THEMES.filter((t) => isMapOpen(t.id)).length
 
   const join = (e: FormEvent) => {
