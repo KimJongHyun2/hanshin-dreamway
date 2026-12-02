@@ -5,7 +5,11 @@ import * as THREE from "three"
 
 import { buildFood, type Food } from "./kuoFood"
 import { buildKuo, type KuoWear } from "./kuoModel"
+import { buildScenery } from "./kuoScenery"
 import { KUO_DIMENSIONS, type GrowthStage } from "./kuoSoft"
+
+/** 카메라 자리. lookY = 바라보는 높이 */
+const CAMERA = { y: 2.7, z: 12.4, lookY: 0.55 }
 
 export type KuoStage = {
   setWear: (wear: KuoWear) => void
@@ -15,6 +19,8 @@ export type KuoStage = {
   cheer: () => void
   /** 그 가게 음식이 앞에 나오고, 세 입에 나눠 먹은 뒤 뛰면서 돈다 */
   feed: (storeId: string) => void
+  /** 맵(배경)을 바꾼다 */
+  setTheme: (theme: string) => void
   setWalking: (walking: boolean) => void
   setRigVisible: (visible: boolean) => void
   dispose: () => void
@@ -24,8 +30,9 @@ export type KuoStage = {
  * el 안에 쿠오를 그린다. 끌어서 돌릴 수 있고, 놓으면 천천히 앞을 본다. WebGL을 못 쓰면 null.
  * fixedYaw를 주면 그 각도로 세워 두고 움직이지 않는다 (옆·뒤 모습을 확인할 때).
  * clay가 참이면 색과 무늬를 빼고 한 가지 색으로만 그린다 (형태만 확인할 때).
+ * clouds가 거짓이면 뒤쪽 구름과 눈송이를 뺀다 (흰 바탕 칸). theme = 맵 (kuoThemes.ts)
  */
-export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: number, clay = false): KuoStage | null {
+export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: number, clay = false, { clouds = true, theme = "main" } = {}): KuoStage | null {
   let renderer: THREE.WebGLRenderer
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -43,8 +50,6 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50)
-  camera.position.set(0, 1.1, 11.4)
-  camera.lookAt(0, 0.8, 0)
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xece6fa, 1.65))
   const key = new THREE.DirectionalLight(0xffffff, 2.0)
@@ -74,10 +79,15 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
   let rigHelper = makeHelper()
   if (clay) scene.overrideMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d3ea, roughness: 1 })
 
-  // 바닥 그림자
+  // 무대: 잔디 섬과 나무, 구름. 쿠오와 함께 돌지 않는다
+  let currentTheme = theme
+  let scenery = buildScenery({ clouds, theme })
+  scene.add(scenery.root)
+
+  // 바닥 그림자 (잔디·모래·눈 어디에나 어울리는 어두운 색)
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(1.25, 40),
-    new THREE.MeshBasicMaterial({ color: 0x3b2a6b, transparent: true, opacity: 0.16 }),
+    new THREE.MeshBasicMaterial({ color: 0x3a3550, transparent: true, opacity: 0.18, depthWrite: false }),
   )
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = -1.2
@@ -85,10 +95,10 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
   shadow.position.x = 0.25
   scene.add(shadow)
 
-  // 세 단계 모두 원본의 카메라와 바닥을 공유한다.
+  // 세 단계 모두 같은 카메라와 바닥을 쓴다. 섬 앞쪽 가장자리까지 들어오게 조금 아래를 본다
   const fitCamera = () => {
-    camera.position.set(0, 1.1, 11.4)
-    camera.lookAt(0, 0.8, 0)
+    camera.position.set(0, CAMERA.y, CAMERA.z)
+    camera.lookAt(0, CAMERA.lookY, 0)
     camera.updateProjectionMatrix()
   }
   const resize = () => {
@@ -220,6 +230,7 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
     }
     kuo.rig.update(dt, moving)
     kuo.update(t, !still && !document.hidden)
+    scenery.update(t, !still && !document.hidden)
 
     let jump = 0
     let spin = 0
@@ -279,6 +290,13 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
       if (meal) pendingStage = value
       else applyStage(value)
     },
+    setTheme: (value) => {
+      if (value === currentTheme) return
+      currentTheme = value
+      scenery.dispose()
+      scenery = buildScenery({ clouds, theme: value })
+      scene.add(scenery.root)
+    },
     setWalking: (value) => { walking = value },
     setRigVisible: (value) => { rigHelper.visible = value },
     cheer: () => {
@@ -293,8 +311,8 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
       const size = KUO_DIMENSIONS[currentStage].size
       // 쿠오가 보고 있는 쪽 앞에 놓는다
       const facing = yaw + heading
-      const x = spot.x + Math.sin(facing) * foodGap(size)
-      const z = spot.z + Math.cos(facing) * foodGap(size)
+      // 섬 밖 허공에 놓이지 않게 그릇 크기만큼 안쪽으로 끌어온다
+      const { x, z } = scenery.keepOn(spot.x + Math.sin(facing) * foodGap(size), spot.z + Math.cos(facing) * foodGap(size), 0.62 * foodSize(size))
       food.root.position.set(x, FLOOR, z)
       food.root.rotation.y = facing
       food.root.scale.setScalar(0)
@@ -307,6 +325,7 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
     dispose: () => {
       cancelAnimationFrame(frame)
       endMeal(false, 0)
+      scenery.dispose()
       foodShadow.geometry.dispose()
       observer.disconnect()
       canvas.removeEventListener("pointerdown", down)

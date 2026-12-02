@@ -329,7 +329,7 @@ function KuoPreview() {
     import("@/kuo3d")
       .then(({ mountKuo }) => {
         if (gone || !box.current) return
-        stage.current = mountKuo(box.current, liveGrowth.current)
+        stage.current = mountKuo(box.current, liveGrowth.current, undefined, false, { clouds: false, theme: wear.current.theme })
         stage.current?.setWear(wear.current)
       })
       .catch(() => {})
@@ -343,6 +343,10 @@ function KuoPreview() {
   useEffect(() => {
     stage.current?.setWear(kuo.wear)
   }, [kuo.wear])
+
+  useEffect(() => {
+    stage.current?.setTheme(kuo.wear.theme ?? "main")
+  }, [kuo.wear.theme])
   useEffect(() => { stage.current?.setStage(growth) }, [growth])
 
   return <div ref={box} role="img" aria-label="쿠오" className="h-[200px] min-w-0 shrink-0 basis-[46%]" />

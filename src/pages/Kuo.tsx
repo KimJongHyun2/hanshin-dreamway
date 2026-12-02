@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { HangerIcon, RiceBowl01Icon } from "@hugeicons/core-free-icons"
+import { HangerIcon, IslandIcon, RiceBowl01Icon } from "@hugeicons/core-free-icons"
 
 import { STORES } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
+import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
 import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
@@ -67,11 +68,20 @@ const ITEMS: { id: string; slot: keyof KuoWear; name: string; emoji: string; hin
   { id: "wings", slot: "back", name: "날개", emoji: "🪽", hint: "3단계", ready: true, open: (p) => p.stage >= 3 },
 ]
 
+/** 맵(배경) 5개를 받는 조건. 이름·하늘색·3D는 kuoThemes.ts, kuoScenery.ts */
+const MAP_OPEN: Record<KuoThemeId, { hint: string; open: (p: Progress) => boolean }> = {
+  main: { hint: "처음부터", open: () => true },
+  spring: { hint: "첫 도장", open: (p) => p.visited >= 1 },
+  summer: { hint: "3곳 가면", open: (p) => p.visited >= 3 },
+  autumn: { hint: "한 가게 3번", open: (p) => mostAtOneStore(p.stamps) >= 3 },
+  winter: { hint: "12월 도장", open: (p) => decemberStamp(p.stamps) },
+}
+
 export function StudentKuo() {
   const stores = useStores()
   const { stamps, kuo, member, reviewed } = useAppState()
   const [nick, setNick] = useState("")
-  const [panel, setPanel] = useState<"feed" | "wear">("feed")
+  const [panel, setPanel] = useState<"feed" | "wear" | "map">("feed")
 
   const box = useRef<HTMLDivElement>(null)
   const stage = useRef<KuoStage | null>(null)
@@ -111,8 +121,10 @@ export function StudentKuo() {
   const stageParam = params.get("stage")
   const growth = stageParam === "1" || stageParam === "2" || stageParam === "3"
     ? Number(stageParam) as 1 | 2 | 3 : stageOf(levelOf(activeKuo.fed.length).level)
-  const liveStageOptions = useRef({ wear, walking, growth, showRig: adminTest && showRig })
-  liveStageOptions.current = { wear, walking, growth, showRig: adminTest && showRig }
+  // ?theme=winter 로 저장값을 바꾸지 않고 맵을 확인한다
+  const theme = themeOf(params.get("theme") ?? wear.theme)
+  const liveStageOptions = useRef({ wear, walking, growth, theme: theme.id, showRig: adminTest && showRig })
+  liveStageOptions.current = { wear, walking, growth, theme: theme.id, showRig: adminTest && showRig }
 
   // 3D는 이 화면에 들어올 때만 불러온다
   useEffect(() => {
@@ -121,7 +133,9 @@ export function StudentKuo() {
       .then(({ mountKuo }) => {
         if (gone || !box.current) return
         const yaw = Number(params.get("yaw"))
-        stage.current = mountKuo(box.current, liveStageOptions.current.growth, params.has("yaw") && Number.isFinite(yaw) ? yaw : undefined, params.has("clay"))
+        stage.current = mountKuo(box.current, liveStageOptions.current.growth, params.has("yaw") && Number.isFinite(yaw) ? yaw : undefined, params.has("clay"), {
+          theme: liveStageOptions.current.theme,
+        })
         if (!stage.current) setNo3d(true)
         else {
           stage.current.setWear(liveStageOptions.current.wear)
@@ -144,6 +158,7 @@ export function StudentKuo() {
 
   useEffect(() => { stage.current?.setWalking(walking) }, [walking])
   useEffect(() => { stage.current?.setStage(growth) }, [growth])
+  useEffect(() => { stage.current?.setTheme(theme.id) }, [theme.id])
   useEffect(() => { stage.current?.setRigVisible(adminTest && showRig) }, [adminTest, showRig])
 
   const foods = kuoFoods(stamps, kuo.fed)
@@ -154,6 +169,8 @@ export function StudentKuo() {
   const progress: Progress = { member: member != null, visited, stamps, reviewed: reviewed.length, stage: stageOf(level) }
   const isOpen = (item: (typeof ITEMS)[number]) => adminTest || item.open(progress)
   const opened = ITEMS.filter(isOpen).length
+  const isMapOpen = (id: KuoThemeId) => adminTest || MAP_OPEN[id].open(progress)
+  const mapsOpened = KUO_THEMES.filter((t) => isMapOpen(t.id)).length
 
   const join = (e: FormEvent) => {
     e.preventDefault()
@@ -189,7 +206,8 @@ export function StudentKuo() {
           )}
         </div>
       )}
-      <div className="overflow-hidden rounded-3xl bg-gradient-to-b from-[#efe9fd] to-[#e2d8fa]">
+      {/* 하늘색은 고른 맵에 따라 바뀐다 */}
+      <div className="overflow-hidden rounded-3xl" style={{ background: `linear-gradient(${theme.sky[0]}, ${theme.sky[1]})` }}>
         <div className="flex items-center justify-between px-5 pt-5 text-[13px] font-semibold text-[#5b3fa6]">
           <span>{adminTest ? "먹이 무제한" : `먹이 ${foodCount}개`}</span>
           <span>다녀온 가게 {visited}곳</span>
@@ -265,12 +283,13 @@ export function StudentKuo() {
         </div>
       </div>
 
-      {/* 밥 주기 / 꾸미기 */}
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      {/* 밥 주기 / 꾸미기 / 맵 */}
+      <div className="mt-3 grid grid-cols-3 gap-2.5">
         {(
           [
             { id: "feed", icon: RiceBowl01Icon, title: "밥 주기", sub: adminTest ? "무제한" : `${foodCount}개 보유` },
             { id: "wear", icon: HangerIcon, title: "꾸미기", sub: `${opened} / ${ITEMS.length}개 열림` },
+            { id: "map", icon: IslandIcon, title: "맵", sub: `${mapsOpened} / ${KUO_THEMES.length}개 열림` },
           ] as const
         ).map((b) => (
           <button
@@ -319,7 +338,7 @@ export function StudentKuo() {
             </div>
           )}
         </section>
-      ) : (
+      ) : panel === "wear" ? (
         <section className="mt-6">
           <SectionTitle aside={adminTest ? "전체 잠금 해제" : "머리·얼굴·목·몸·등 하나씩"}>꾸미기</SectionTitle>
           <ul className="grid grid-cols-4 gap-2">
@@ -344,6 +363,39 @@ export function StudentKuo() {
                     <span className={cx("text-[30px] leading-none", (!open || !item.ready) && "opacity-25 grayscale")}>{item.emoji}</span>
                     <span className="mt-2 w-full truncate text-center text-[13px] font-bold">{item.name}</span>
                     <span className="w-full truncate text-center text-[11px] text-ink3">{!open ? item.hint : !item.ready ? "준비 중" : on ? "쓰는 중" : "쓰기"}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : (
+        <section className="mt-6">
+          <SectionTitle aside={adminTest ? "전체 잠금 해제" : "쿠오가 사는 곳"}>맵</SectionTitle>
+          <ul className="grid grid-cols-2 gap-2.5">
+            {KUO_THEMES.map((t) => {
+              const open = isMapOpen(t.id)
+              const on = theme.id === t.id
+              return (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    disabled={!open}
+                    aria-pressed={on}
+                    onClick={() => {
+                      // 꿈길 동산은 기본 맵이라 저장값을 비워 둔다
+                      const id = t.id === "main" ? undefined : t.id
+                      if (adminTest) setTestWear((previous) => ({ ...previous, theme: id }))
+                      else wearKuo("theme", id ?? null)
+                    }}
+                    className={cx("w-full overflow-hidden rounded-2xl bg-card text-left transition-opacity active:opacity-70", on && "ring-2 ring-[#7c5cd6]")}
+                  >
+                    {/* 맵의 하늘색을 그대로 보여 주는 작은 창 */}
+                    <span className={cx("grid h-20 place-items-center text-[38px] leading-none", !open && "opacity-30 grayscale")} style={{ background: `linear-gradient(${t.sky[0]}, ${t.sky[1]})` }}>
+                      {t.emoji}
+                    </span>
+                    <span className="block px-3.5 pt-2.5 text-[14px] font-bold">{t.name}</span>
+                    <span className="block px-3.5 pb-3 text-[12px] text-ink3">{!open ? MAP_OPEN[t.id].hint : on ? "지금 맵" : "고르기"}</span>
                   </button>
                 </li>
               )

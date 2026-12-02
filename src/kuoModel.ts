@@ -300,8 +300,8 @@ function paintTop(base: string, hemLat: number) {
 
 // ───────── 메시 빚기 ─────────
 
-/** 꾸미기 칸. 칸마다 하나만 입는다 */
-export type KuoWear = { head?: string; face?: string; neck?: string; body?: string; back?: string }
+/** 꾸미기 칸. 칸마다 하나만 입는다. theme은 입는 것이 아니라 고른 맵(배경)이다 (같이 저장하려고 여기에 둔다) */
+export type KuoWear = { head?: string; face?: string; neck?: string; body?: string; back?: string; theme?: string }
 
 export type KuoModel = {
   root: THREE.Group
