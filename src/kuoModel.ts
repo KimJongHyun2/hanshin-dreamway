@@ -15,6 +15,7 @@
 //  · 머리보다 조금 좁은 통통한 몸, 짧은 팔, 발가락 세 개짜리 뭉툭한 흰 발, 굵게 시작해 바닥으로 휘는 꼬리
 
 import * as THREE from "three"
+import { buildGoods } from "./kuoGoods"
 import { rigKuo } from "./kuoRig"
 
 import { createSoftShape, type GrowthStage } from "./kuoSoft"
@@ -287,6 +288,16 @@ function paintJacket(hemLat: number) {
   })
 }
 
+/** 산타 옷·후드티의 몸판. 털, 벨트, 주머니 같은 입체는 kuoGoods.ts에 있다 */
+function paintTop(base: string, hemLat: number) {
+  const material = paint(base, (g) => {
+    g.fillStyle = HEX.skin
+    g.fillRect(0, py(hemLat), TEX_W, TEX_H - py(hemLat))
+  })
+  material.sheen = 0.15
+  return material
+}
+
 // ───────── 메시 빚기 ─────────
 
 /** 꾸미기 칸. 칸마다 하나만 입는다 */
@@ -295,6 +306,8 @@ export type KuoWear = { head?: string; face?: string; neck?: string; body?: stri
 export type KuoModel = {
   root: THREE.Group
   setWear: (wear: KuoWear) => void
+  /** 날개 같은 꾸미기 움직임 */
+  update: (time: number, animate: boolean) => void
   rig: ReturnType<typeof rigKuo>
   dispose: () => void
 }
@@ -375,7 +388,7 @@ export function buildKuo(clay = false, stage: GrowthStage = 1): KuoModel {
 
   // 머리 꼭대기의 큰 뿔과 뒤통수의 둥글납작한 돌기들 (위에서 아래로 점점 작아진다)
   const crest = stick(knob(0.36 * d.crest, 0.38 * d.crest, C.dark, 0.55), Math.PI, 1.38, -0.03)
-  stick(knob(0.33 * d.crest, 0.17 * d.crest, C.dark, 0.25), Math.PI, 0.72, -0.01)
+  const upperCrest = stick(knob(0.33 * d.crest, 0.17 * d.crest, C.dark, 0.25), Math.PI, 0.72, -0.01)
   stick(knob(0.27 * d.crest, 0.15 * d.crest, C.dark, 0.25), Math.PI, 0.16, -0.01)
   stick(knob(0.19 * d.crest, 0.11 * d.crest, C.dark, 0.25), Math.PI, -0.5, -0.01)
 
@@ -383,12 +396,15 @@ export function buildKuo(clay = false, stage: GrowthStage = 1): KuoModel {
   const cuffs: THREE.Object3D[] = []
   for (const side of [-1, 1]) {
     const cuff = new THREE.Group()
-    cuff.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.07, 12, 32), mat(C.white, 0.95)))
+    const jacketCuff = new THREE.Group()
+    jacketCuff.name = "jacket-cuff"
+    jacketCuff.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.07, 12, 32), mat(C.white, 0.95)))
     for (const dz of [-0.03, 0.03]) {
       const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.012, 8, 32), mat(0x2c1a5c, 0.95))
       stripe.position.z = dz
-      cuff.add(stripe)
+      jacketCuff.add(stripe)
     }
+    cuff.add(jacketCuff)
     cuff.rotation.set(Math.PI / 2, side * 0.28, 0)
     cuff.position.copy(armPoint(side * 1.1, -0.4, 0.07))
     cuff.scale.set(d.width, d.depth, d.armHeight)
@@ -420,7 +436,12 @@ export function buildKuo(clay = false, stage: GrowthStage = 1): KuoModel {
   const coat = paintJacket(hemLat)
   // 과잠은 짙은 색이라 보송한 빛을 빼야 색이 뿌옇게 뜨지 않는다
   coat.sheen = 0
-  torso.userData.alternateMaterials = [bodyMaterial, coat]
+  const tops: Record<string, { material: THREE.MeshPhysicalMaterial; arm: number }> = {
+    jacket: { material: coat, arm: C.white },
+    santasuit: { material: paintTop("#d7263d", hemLat), arm: 0xd7263d },
+    hoodie: { material: paintTop("#e8d4b4", hemLat), arm: 0xe8d4b4 },
+  }
+  torso.userData.alternateMaterials = [bodyMaterial, ...Object.values(tops).map((t) => t.material)]
 
   // ── 꾸미기: 머리
   const cap = new THREE.Group()
@@ -472,16 +493,23 @@ export function buildKuo(clay = false, stage: GrowthStage = 1): KuoModel {
   }
   root.add(scarf)
 
+  const goods = buildGoods(head, root, shape, cuffs)
   const setWear = (wear: KuoWear) => {
-    const coated = wear.body === "jacket"
+    const top = wear.body ? tops[wear.body] : undefined
     cap.visible = wear.head === "cap"
     crown.visible = wear.head === "crown"
-    crest.visible = wear.head !== "cap"
+    // 머리를 덮는 모자를 쓰면 꼭대기 뿔이 가려진다
+    crest.visible = !["cap", "santahat", "gradcap"].includes(wear.head ?? "")
+    upperCrest.visible = wear.head !== "santahat" && wear.head !== "gradcap"
     scarf.visible = wear.neck === "scarf"
-    torso.material = coated ? coat : bodyMaterial
-    backDot.visible = !coated
-    for (const cuff of cuffs) cuff.visible = coated
-    armMat.color.set(coated ? C.white : C.skin)
+    torso.material = top?.material ?? bodyMaterial
+    backDot.visible = !top && !wear.back
+    for (const cuff of cuffs) {
+      cuff.visible = top != null
+      cuff.getObjectByName("jacket-cuff")!.visible = wear.body === "jacket"
+    }
+    armMat.color.set(top?.arm ?? C.skin)
+    goods.setWear(wear)
   }
   setWear({})
 
@@ -505,5 +533,5 @@ export function buildKuo(clay = false, stage: GrowthStage = 1): KuoModel {
   display.add(root)
   root.scale.setScalar(d.size)
   root.position.y = -1.23 * (1 - d.size)
-  return { root: display, setWear, rig, dispose }
+  return { root: display, setWear, update: goods.update, rig, dispose }
 }

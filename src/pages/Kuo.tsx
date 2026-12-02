@@ -55,16 +55,16 @@ const decemberStamp = (stamps: Stamp[]) => stamps.some((s) => new Date(s.at).get
 const ITEMS: { id: string; slot: keyof KuoWear; name: string; emoji: string; hint: string; ready: boolean; open: (p: Progress) => boolean }[] = [
   { id: "jacket", slot: "body", name: "과잠", emoji: "🧥", hint: "가입 선물", ready: true, open: (p) => p.member },
   { id: "cap", slot: "head", name: "모자", emoji: "🧢", hint: "첫 도장", ready: true, open: (p) => p.visited >= 1 },
-  { id: "sunglasses", slot: "face", name: "선글라스", emoji: "🕶️", hint: "첫 리뷰", ready: false, open: (p) => p.reviewed >= 1 },
+  { id: "sunglasses", slot: "face", name: "선글라스", emoji: "🕶️", hint: "첫 리뷰", ready: true, open: (p) => p.reviewed >= 1 },
   { id: "scarf", slot: "neck", name: "목도리", emoji: "🧣", hint: "3곳 가면", ready: true, open: (p) => p.visited >= 3 },
-  { id: "headphones", slot: "head", name: "헤드폰", emoji: "🎧", hint: "도장 5개", ready: false, open: (p) => p.stamps.length >= 5 },
-  { id: "backpack", slot: "back", name: "책가방", emoji: "🎒", hint: "2단계", ready: false, open: (p) => p.stage >= 2 },
-  { id: "santahat", slot: "head", name: "산타 모자", emoji: "🎅", hint: "12월 도장", ready: false, open: (p) => decemberStamp(p.stamps) },
-  { id: "santasuit", slot: "body", name: "산타 옷", emoji: "🎄", hint: "12월 도장", ready: false, open: (p) => decemberStamp(p.stamps) },
-  { id: "hoodie", slot: "body", name: "후드티", emoji: "👕", hint: "도장 10개", ready: false, open: (p) => p.stamps.length >= 10 },
+  { id: "headphones", slot: "head", name: "헤드폰", emoji: "🎧", hint: "도장 5개", ready: true, open: (p) => p.stamps.length >= 5 },
+  { id: "backpack", slot: "back", name: "책가방", emoji: "🎒", hint: "2단계", ready: true, open: (p) => p.stage >= 2 },
+  { id: "santahat", slot: "head", name: "산타 모자", emoji: "🎅", hint: "12월 도장", ready: true, open: (p) => decemberStamp(p.stamps) },
+  { id: "santasuit", slot: "body", name: "산타 옷", emoji: "🎄", hint: "12월 도장", ready: true, open: (p) => decemberStamp(p.stamps) },
+  { id: "hoodie", slot: "body", name: "후드티", emoji: "👕", hint: "도장 10개", ready: true, open: (p) => p.stamps.length >= 10 },
   { id: "crown", slot: "head", name: "왕관", emoji: "👑", hint: "한 가게 6번", ready: true, open: (p) => mostAtOneStore(p.stamps) >= 6 },
-  { id: "gradcap", slot: "head", name: "학사모", emoji: "🎓", hint: `${STORES.length}곳 모두`, ready: false, open: (p) => p.visited >= STORES.length },
-  { id: "wings", slot: "back", name: "날개", emoji: "🪽", hint: "3단계", ready: false, open: (p) => p.stage >= 3 },
+  { id: "gradcap", slot: "head", name: "학사모", emoji: "🎓", hint: `${STORES.length}곳 모두`, ready: true, open: (p) => p.visited >= STORES.length },
+  { id: "wings", slot: "back", name: "날개", emoji: "🪽", hint: "3단계", ready: true, open: (p) => p.stage >= 3 },
 ]
 
 export function StudentKuo() {
@@ -165,9 +165,10 @@ export function StudentKuo() {
   const lastFed = stores.find((s) => s.id === activeKuo.fed[activeKuo.fed.length - 1]?.storeId)
 
   const feed = (storeId: string, food: string) => {
+    // 먹는 장면을 먼저 시작해야, 자랄 차례일 때 다 먹은 뒤에 자란다
+    stage.current?.feed(storeId)
     if (adminTest) setTestFed((previous) => [...previous, { storeId, at: Date.now() }])
     else feedKuo(storeId)
-    stage.current?.cheer()
     const after = levelOf(activeKuo.fed.length + 1)
     toast(after.level > level ? `레벨 ${after.level} ${after.name}가 됐어요` : `쿠오가 ${food}을(를) 먹었어요`)
   }
