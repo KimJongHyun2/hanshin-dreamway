@@ -6,7 +6,7 @@ import { STORES } from "@/data/stores"
 import type { KuoStage, ShownStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, rewardsLeft, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
+import { feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
 import { supabase } from "@/lib/supabase"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
@@ -108,7 +108,21 @@ export function gachaPool(p: { member: boolean; stamps: Stamp[]; reviewed: numbe
 const PANELS = ["feed", "wear", "map", "gacha", "rank"] as const
 type Panel = (typeof PANELS)[number]
 
+/** 넓은 화면(960px 이상)인지. 순위표를 오른쪽에 둘지 정한다 */
+function useWide() {
+  const query = "(min-width: 960px)"
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const m = window.matchMedia(query)
+    const on = () => setWide(m.matches)
+    m.addEventListener("change", on)
+    return () => m.removeEventListener("change", on)
+  }, [])
+  return wide
+}
+
 export function StudentKuo() {
+  const wide = useWide()
   const stores = useStores()
   const { stamps, kuo, member, reviewed, coupons } = useAppState()
   const { master } = useAccount()
@@ -207,7 +221,7 @@ export function StudentKuo() {
   const progress: Progress = { member: member != null, visited, stamps, reviewed: reviewed.length, stage: stageOf(level) }
   // 마스터 계정(supabase/master.sql)은 꾸미기와 맵이 전부 열린다
   const won = wonGoods(coupons)
-  const tickets = rewardsLeft(stamps, coupons, master).gacha
+  const tickets = ticketsLeft(stamps, coupons, master)
   const isOpen = (item: (typeof ITEMS)[number]) => adminTest || master || won.has(item.id) || item.open(progress)
   const opened = ITEMS.filter(isOpen).length
   const isMapOpen = (id: KuoThemeId) => adminTest || master || won.has(id) || MAP_OPEN[id].open(progress)
@@ -246,8 +260,10 @@ export function StudentKuo() {
     )
   }
 
+  // 넓은 화면: 쿠오 칸은 전처럼 가운데 그대로 두고, 오른쪽 빈자리에 순위표를 늘 펼쳐 둔다
   return (
-    <div className="px-5 pt-3">
+    <div className="min-[960px]:grid min-[960px]:grid-cols-[minmax(0,1fr)_480px_minmax(0,1fr)] min-[960px]:items-start min-[960px]:gap-6">
+    <div className="px-5 pt-3 min-[960px]:col-start-2 min-[960px]:overflow-hidden min-[960px]:rounded-[28px] min-[960px]:pb-10 min-[960px]:ring-1 min-[960px]:ring-line">
       {(import.meta.env.DEV || adminTest) && (
         <div className="mb-3 rounded-2xl border border-[#cbbbe9] bg-[#f5f0ff] p-4">
           <div className="flex items-center justify-between gap-3">
@@ -409,7 +425,7 @@ export function StudentKuo() {
       </div>
 
       {/* 밥 주기 / 꾸미기 / 맵 / 뽑기 / 순위 */}
-      <div className="mt-3 grid grid-cols-5 gap-1.5">
+      <div className="mt-3 grid grid-cols-5 gap-1.5 min-[960px]:grid-cols-4">
         {(
           [
             { id: "feed", icon: RiceBowl01Icon, title: "밥 주기", sub: unlimited ? "무제한" : `${foodCount}개` },
@@ -426,6 +442,7 @@ export function StudentKuo() {
             onClick={() => setPanel(b.id)}
             className={cx(
               "relative flex min-w-0 flex-col items-center rounded-2xl bg-card px-1 py-3 transition-opacity active:opacity-70",
+              b.id === "rank" && "min-[960px]:hidden",
               panel === b.id && "ring-2 ring-[#7c5cd6] ring-inset",
             )}
           >
@@ -500,7 +517,8 @@ export function StudentKuo() {
       ) : panel === "gacha" ? (
         <KuoGacha />
       ) : panel === "rank" ? (
-        adminTest ? null : <KuoRanking />
+        // 넓은 화면은 오른쪽에 순위표가 늘 있어서 여기서는 숨긴다
+        adminTest || wide ? null : <KuoRanking />
       ) : (
         <section className="mt-6">
           <SectionTitle aside={adminTest ? "전체 잠금 해제" : "쿠오가 사는 곳"}>맵</SectionTitle>
@@ -536,6 +554,12 @@ export function StudentKuo() {
         </section>
       )}
     </div>
+    {!adminTest && wide && (
+      <aside className="sticky top-6 col-start-3">
+        <KuoRanking />
+      </aside>
+    )}
+    </div>
   )
 }
 
@@ -543,8 +567,11 @@ type RankRow = { rank: number; nick: string; kuo_name: string | null; wear: KuoW
 
 const rankKey = (r: RankRow) => `${r.rank}-${r.nick}-${r.me}`
 
+// 순위 1~3등 메달 색
+const MEDAL = ["bg-[#f6d77a] text-[#7a5a00]", "bg-[#dfe3ea] text-[#4a5160]", "bg-[#f1c5a0] text-[#7a4318]"]
+
 // 쿠오 순위표. 준 먹이 총수로 줄 세운다 (supabase/ranking.sql). 서버가 없으면 보여 주지 않는다.
-// 줄을 누르면 그 사람이 꾸민 쿠오를 3D로 본다: 넓은 화면은 오른쪽 창, 폰은 아래에서 뜨는 창
+// 목록은 한 줄씩 작게(순위·작은 쿠오·닉네임·먹이), 누르면 상세 창에 꾸민 쿠오와 자세한 정보
 function KuoRanking() {
   const { userId } = useAccount()
   const { kuo } = useAppState()
@@ -552,12 +579,13 @@ function KuoRanking() {
   const [failed, setFailed] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
+  const thumbs = useKuoThumbs(rows)
 
   // 내가 밥을 주면 다시 불러온다
   useEffect(() => {
     if (!supabase || !userId) return
     let gone = false
-    supabase.rpc("kuo_ranking", { p_limit: 20 }).then(({ data, error }) => {
+    supabase.rpc("kuo_ranking", { p_limit: 100 }).then(({ data, error }) => {
       if (gone) return
       if (error) setFailed(true)
       else setRows((data ?? []) as RankRow[])
@@ -567,7 +595,6 @@ function KuoRanking() {
 
   if (!supabase || !userId) return null
   const shown = rows?.find((r) => rankKey(r) === picked) ?? rows?.[0]
-  const nameOf = (r: RankRow) => r.kuo_name || `${r.nick}의 쿠오`
 
   return (
     <section className="mt-6">
@@ -579,49 +606,35 @@ function KuoRanking() {
       ) : rows.length === 0 ? (
         <p className="rounded-3xl bg-card p-5 text-[15px] text-ink2">아직 밥을 준 쿠오가 없어요.</p>
       ) : (
-        <div className="min-[960px]:grid min-[960px]:grid-cols-[minmax(0,1fr)_300px] min-[960px]:items-start min-[960px]:gap-4">
-          <ol className="divide-y divide-line rounded-3xl bg-card px-3">
-            {rows.map((r) => {
-              const worn = wornItems(r.wear)
-              const on = shown != null && rankKey(shown) === rankKey(r)
-              return (
-                <li key={rankKey(r)}>
-                  <button
-                    type="button"
-                    onClick={() => { setPicked(rankKey(r)); setSheet(true) }}
-                    className={cx("flex w-full items-center gap-3 rounded-2xl px-2 py-3 text-left", on && "min-[960px]:bg-[#efe9fd]", r.me && "font-bold")}
-                  >
-                    <span className={cx("w-8 shrink-0 text-center text-[16px] font-bold tabular-nums", r.rank <= 3 ? "text-[#5b3fa6]" : "text-ink3")}>
-                      {r.rank <= 3 ? ["🥇", "🥈", "🥉"][r.rank - 1] : r.rank}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px]">{nameOf(r)}</p>
-                      <p className="truncate text-[12px] font-normal text-ink3">
-                        {r.nick}{r.me && " · 나"} · {levelOf(r.fed).name}
-                      </p>
-                      {worn.length > 0 && <p className="mt-0.5 truncate text-[15px] leading-none" aria-label="꾸미기">{worn.map((i) => i.emoji).join(" ")}</p>}
-                    </div>
-                    <span className="shrink-0 text-[13px] font-normal tabular-nums text-ink2">먹이 {r.fed.toLocaleString("ko-KR")}</span>
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-
-          {/* 넓은 화면: 오른쪽 창 */}
-          {shown && (
-            <div className="hidden min-[960px]:sticky min-[960px]:top-4 min-[960px]:block">
-              <RankKuoCard row={shown} name={nameOf(shown)} />
-            </div>
-          )}
-        </div>
+        // 몇백 명이어도 되게 한 줄씩 촘촘히, 칸 안에서만 스크롤. 누르면 상세 창이 뜬다
+        <ol className="max-h-[70vh] divide-y divide-line overflow-y-auto rounded-3xl bg-card px-2 py-1">
+          {rows.map((r) => (
+            <li key={rankKey(r)}>
+              <button
+                type="button"
+                onClick={() => { setPicked(rankKey(r)); setSheet(true) }}
+                className={cx("flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-wash", r.me && "bg-[#f5f0ff]")}
+              >
+                <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-[13px] font-bold tabular-nums", r.rank <= 3 ? MEDAL[r.rank - 1] : "text-ink3")}>
+                  {r.rank}
+                </span>
+                <span className="size-10 shrink-0 overflow-hidden rounded-full bg-linear-to-b from-[#f5f0ff] to-[#e9e0fb]">
+                  {thumbs[rankKey(r)] && <img src={thumbs[rankKey(r)]} alt="" className="size-full scale-[1.8] object-cover" />}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{r.nick}</span>
+                {r.me && <span className="shrink-0 rounded-md bg-[#efe9fd] px-1.5 py-0.5 text-[11px] font-semibold text-[#5b3fa6]">나</span>}
+                <span className="shrink-0 text-[13px] whitespace-nowrap tabular-nums text-ink3">먹이 {r.fed.toLocaleString("ko-KR")}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
       )}
 
-      {/* 폰: 아래에서 뜨는 창 */}
+      {/* 누르면 뜨는 상세 창: 폰은 아래에서, 넓은 화면은 가운데 */}
       {sheet && shown && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 min-[960px]:hidden" onClick={() => setSheet(false)}>
-          <div className="animate-rise w-full max-w-[480px] rounded-t-3xl bg-paper p-4 pb-[calc(16px+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
-            <RankKuoCard row={shown} name={nameOf(shown)} />
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 min-[960px]:items-center" onClick={() => setSheet(false)}>
+          <div className="animate-rise w-full max-w-[420px] rounded-t-3xl bg-paper p-4 pb-[calc(16px+env(safe-area-inset-bottom))] min-[960px]:rounded-3xl min-[960px]:pb-4" onClick={(e) => e.stopPropagation()}>
+            <RankKuoCard row={shown} />
             <Btn tone="line" className="mt-3 w-full" onClick={() => setSheet(false)}>
               닫기
             </Btn>
@@ -632,29 +645,79 @@ function KuoRanking() {
   )
 }
 
+/** 순위표의 작은 쿠오 그림. 화면 밖에 3D를 하나만 띄워 한 사람씩 찍는다 */
+function useKuoThumbs(rows: RankRow[] | null) {
+  const [thumbs, setThumbs] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (!rows?.length) return
+    let gone = false
+    const box = document.createElement("div")
+    box.style.cssText = "position:fixed;left:-10000px;top:0;width:160px;height:160px"
+    document.body.appendChild(box)
+    let mounted: KuoStage | null = null
+    import("@/kuo3d")
+      .then(({ mountKuo }) => {
+        if (gone) return
+        mounted = mountKuo(box, 1, -0.25, false, { clouds: false, island: false })
+        if (!mounted) return
+        const shots: Record<string, string> = {}
+        for (const r of rows) {
+          const wear = r.wear ?? {}
+          mounted.setStage(shownStage(r.fed, wear))
+          mounted.setWear(wear)
+          shots[rankKey(r)] = mounted.snapshot()
+        }
+        if (!gone) setThumbs(shots)
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      mounted?.dispose()
+      box.remove()
+    }
+  }, [rows])
+  return thumbs
+}
+
 /** 입고 있는 꾸미기 (맵·이름·크기는 뺀다) */
 function wornItems(wear: KuoWear | null) {
   if (!wear) return []
   return ITEMS.filter((i) => wear[i.slot] === i.id)
 }
 
-// 순위표에서 고른 사람의 쿠오. 그 사람의 맵 위에 꾸민 그대로 3D로 보여 준다
-function RankKuoCard({ row, name }: { row: RankRow; name: string }) {
+// 순위표에서 고른 사람. 그 사람의 맵 위에 꾸민 그대로 3D로 보여 주고 자세한 정보를 붙인다
+function RankKuoCard({ row }: { row: RankRow }) {
   const wear = row.wear ?? {}
   const theme = themeOf(wear.theme)
   const worn = wornItems(row.wear)
+  const info: [string, string][] = [
+    ["쿠오 이름", row.kuo_name || `${row.nick}의 쿠오`],
+    ["단계", levelOf(row.fed).name],
+    ["준 먹이", `${row.fed.toLocaleString("ko-KR")}개`],
+    ["꾸미기", worn.length ? worn.map((i) => `${i.emoji} ${i.name}`).join("  ") : "없음"],
+    ["맵", `${theme.emoji} ${theme.name}`],
+  ]
   return (
     <div className="overflow-hidden rounded-3xl bg-card">
-      <div className="h-[260px]" style={{ background: `linear-gradient(${theme.sky[0]}, ${theme.sky[1]})` }}>
-        <KuoViewer key={`${row.nick}-${row.rank}`} wear={wear} stage={shownStage(row.fed, wear)} theme={theme.id} />
+      <div className="relative h-[240px]" style={{ background: `linear-gradient(${theme.sky[0]}, ${theme.sky[1]})` }}>
+        <KuoViewer key={rankKey(row)} wear={wear} stage={shownStage(row.fed, wear)} theme={theme.id} />
+        <span className={cx("absolute top-3 left-3 rounded-full px-3 py-1 text-[13px] font-bold", row.rank <= 3 ? MEDAL[row.rank - 1] : "bg-white/80 text-ink2")}>
+          {row.rank}등
+        </span>
       </div>
-      <div className="p-4 text-center">
-        <p className="truncate text-[20px] font-bold">{name}</p>
-        <p className="mt-0.5 truncate text-[13px] text-ink3">
-          {row.rank}등 · {row.nick} · {levelOf(row.fed).name} · 먹이 {row.fed.toLocaleString("ko-KR")}개
+      <div className="p-5">
+        <p className="truncate text-[20px] font-bold">
+          {row.nick}
+          {row.me && <span className="ml-1.5 align-middle text-[13px] font-semibold text-[#5b3fa6]">나</span>}
         </p>
-        <p className="mt-2 text-[13px] text-ink2">{worn.length ? worn.map((i) => `${i.emoji} ${i.name}`).join(" · ") : "꾸미기 없음"}</p>
-        <p className="mt-1 text-[12px] text-ink3">{theme.emoji} {theme.name}</p>
+        <dl className="mt-3 space-y-2">
+          {info.map(([label, value]) => (
+            <div key={label} className="flex gap-3 text-[14px]">
+              <dt className="w-16 shrink-0 text-ink3">{label}</dt>
+              <dd className="min-w-0 flex-1 break-keep text-ink">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </div>
   )
@@ -693,7 +756,7 @@ const GACHA_STEPS: [GachaPhase, number][] = [["shake", 700], ["drop", 1300], ["p
 function KuoGacha() {
   const { coupons, member, stamps, reviewed, kuo } = useAppState()
   const { master } = useAccount()
-  const tickets = rewardsLeft(stamps, coupons, master).gacha
+  const tickets = ticketsLeft(stamps, coupons, master)
   const [phase, setPhase] = useState<GachaPhase>("idle")
   const [prizeId, setPrizeId] = useState<string>()
   const [dup, setDup] = useState(false)

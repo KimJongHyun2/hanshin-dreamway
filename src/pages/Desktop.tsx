@@ -76,7 +76,7 @@ const nav = [
 ]
 
 /** 넓게 펼쳐서 보여 주는 화면. 나머지는 폰 너비로 가운데에 놓는다 */
-const isWide = (path: string) => path === "/s" || path === "/s/news" || path === "/s/saved" || path.startsWith("/s/store/")
+const isWide = (path: string) => path === "/s" || path === "/s/kuo" || path === "/s/news" || path === "/s/saved" || path.startsWith("/s/store/")
 
 export function DesktopLayout() {
   const { pathname } = useLocation()

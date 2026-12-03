@@ -389,41 +389,51 @@ export function firstStamps(stamps: Stamp[]): Map<string, Stamp> {
 
 // ───────── 쿠폰 ─────────
 
-/** 한 판의 도장 수. 다 차면 새 판 */
+/** 가게마다 한 판의 도장 수 */
 export const BOARD = 6
-/** 판마다 몇 번째 도장에 음료 쿠폰 */
+/** 가게 판에서 몇 번째 도장에 그 가게 음료 쿠폰 */
 export const COLA_AT = 3
-
 /** 한 가게에서 받을 수 있는 도장 수 */
-export const STAMPS_PER_STORE = 6
+export const STAMPS_PER_STORE = BOARD
 
-/** 도장 합계. 먹을 때마다 리뷰 = 도장 하나 (가게마다 6개까지만 센다) */
-export function stampTotal(stamps: Stamp[]) {
+/** 가게마다 받은 도장 수 */
+export function stampsByStore(stamps: Stamp[]) {
   const count = new Map<string, number>()
   for (const s of stamps) count.set(s.storeId, (count.get(s.storeId) ?? 0) + 1)
+  return count
+}
+
+/** 도장 합계 = 쿠오 먹이 (가게마다 6개까지만 센다) */
+export function stampTotal(stamps: Stamp[]) {
   let total = 0
-  for (const n of count.values()) total += Math.min(n, STAMPS_PER_STORE)
+  for (const n of stampsByStore(stamps).values()) total += Math.min(n, STAMPS_PER_STORE)
   return total
 }
 
-/** 지금까지 생긴 음료 쿠폰·뽑기 티켓 수에서 쓴 것을 뺀 것. 마스터는 늘 하나씩 남아 있다 */
-export function rewardsLeft(stamps: Stamp[], coupons: CouponUse[], master = false) {
-  const n = stampTotal(stamps)
-  const cola = Math.floor(n / BOARD) + (n % BOARD >= COLA_AT ? 1 : 0) - coupons.filter((c) => c.kind === "cola").length
-  const gacha = Math.floor(n / BOARD) - coupons.filter((c) => c.kind === "gacha").length
-  return master ? { cola: 1, gacha: 1 } : { cola: Math.max(0, cola), gacha: Math.max(0, gacha) }
+/** 그 가게 음료 쿠폰을 쓸 수 있는지. 그 가게 도장 3개, 그 가게에 한 번 (마스터는 쓰기 전이면 늘) */
+export function colaReady(storeId: string, stamps: Stamp[], coupons: CouponUse[], master = false) {
+  if (coupons.some((c) => c.kind === "cola" && c.storeId === storeId)) return false
+  return master || (stampsByStore(stamps).get(storeId) ?? 0) >= COLA_AT
 }
 
-/** 음료 쿠폰 한 장 쓰기. used = 이번에 씀, not-yet = 남은 쿠폰이 없음, failed = 서버에 닿지 못함 */
-export async function redeemCoupon(): Promise<"used" | "not-yet" | "failed"> {
-  if (rewardsLeft(state.stamps, state.coupons, account.master).cola < 1) return "not-yet"
-  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId: "", kind: "cola", at: Date.now() }] }))
+/** 남은 뽑기 티켓. 도장 6개를 채운 가게 하나마다 한 장. 마스터는 늘 하나 */
+export function ticketsLeft(stamps: Stamp[], coupons: CouponUse[], master = false) {
+  if (master) return 1
+  const full = [...stampsByStore(stamps).values()].filter((n) => n >= BOARD).length
+  return Math.max(0, full - coupons.filter((c) => c.kind === "gacha").length)
+}
+
+/** 그 가게 음료 쿠폰 쓰기. used = 이번에 씀, already = 이미 씀, not-yet = 도장이 모자람, failed = 서버에 닿지 못함 */
+export async function redeemCoupon(storeId: string): Promise<"used" | "already" | "not-yet" | "failed"> {
+  if (state.coupons.some((c) => c.kind === "cola" && c.storeId === storeId)) return "already"
+  if (!colaReady(storeId, state.stamps, state.coupons, account.master)) return "not-yet"
+  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId, kind: "cola", at: Date.now() }] }))
   if (!supabase) {
     put()
     return "used"
   }
   if (!account.userId) return "failed"
-  const { data, error } = await supabase.rpc("use_coupon", { p_store: null, p_kind: "cola" })
+  const { data, error } = await supabase.rpc("use_coupon", { p_store: storeId, p_kind: "cola" })
   if (error) return "failed"
   if (data === "used") put()
   else void loadMine(account.userId)
@@ -432,7 +442,7 @@ export async function redeemCoupon(): Promise<"used" | "not-yet" | "failed"> {
 
 /** 뽑기 티켓 한 장 쓰기. pool(모든 굿즈 id) 중 하나를 고르게 뽑는다. 이미 가진 것이 나오면 꽝. 지금은 모두 같은 확률 */
 export async function drawGacha(pool: string[]): Promise<{ result: "used" | "not-yet" | "failed" | "empty"; item?: string }> {
-  if (rewardsLeft(state.stamps, state.coupons, account.master).gacha < 1) return { result: "not-yet" }
+  if (ticketsLeft(state.stamps, state.coupons, account.master) < 1) return { result: "not-yet" }
   if (!pool.length) return { result: "empty" }
   const item = pool[Math.floor(Math.random() * pool.length)]
   const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId: "", kind: "gacha", at: Date.now(), item }] }))

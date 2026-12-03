@@ -27,6 +27,8 @@ export type KuoStage = {
   setTheme: (theme: string) => void
   setWalking: (walking: boolean) => void
   setRigVisible: (visible: boolean) => void
+  /** 지금 모습을 그림(PNG 주소)으로 찍는다. 순위표의 작은 쿠오에 쓴다 */
+  snapshot: () => string
   dispose: () => void
 }
 
@@ -36,7 +38,7 @@ export type KuoStage = {
  * clay가 참이면 색과 무늬를 빼고 한 가지 색으로만 그린다 (형태만 확인할 때).
  * clouds가 거짓이면 뒤쪽 구름과 눈송이를 뺀다 (흰 바탕 칸). theme = 맵 (kuoThemes.ts)
  */
-export function mountKuo(el: HTMLElement, shown: ShownStage = 1, fixedYaw?: number, clay = false, { clouds = true, theme = "main" } = {}): KuoStage | null {
+export function mountKuo(el: HTMLElement, shown: ShownStage = 1, fixedYaw?: number, clay = false, { clouds = true, theme = "main", island = true } = {}): KuoStage | null {
   let renderer: THREE.WebGLRenderer
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -103,6 +105,8 @@ export function mountKuo(el: HTMLElement, shown: ShownStage = 1, fixedYaw?: numb
   let currentTheme = theme
   let scenery = buildScenery({ clouds, theme })
   scene.add(scenery.root)
+  // island가 거짓이면 섬 없이 쿠오만 (작은 그림용)
+  scenery.root.visible = island
 
   // 바닥 그림자 (잔디·모래·눈 어디에나 어울리는 어두운 색)
   const shadow = new THREE.Mesh(
@@ -365,10 +369,15 @@ export function mountKuo(el: HTMLElement, shown: ShownStage = 1, fixedYaw?: numb
       currentTheme = value
       scenery.dispose()
       scenery = buildScenery({ clouds, theme: value })
+      scenery.root.visible = island
       scene.add(scenery.root)
     },
     setWalking: (value) => { walking = value },
     setRigVisible: (value) => { rigHelper.visible = value },
+    snapshot: () => {
+      renderer.render(scene, camera)
+      return canvas.toDataURL("image/png")
+    },
     cheer: () => {
       if (meal) return
       cheerAt = (performance.now() - start) / 1000
