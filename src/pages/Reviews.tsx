@@ -2,13 +2,13 @@
 import { Link } from "react-router-dom"
 
 import { REVIEW_ACCEPT, REVIEW_LIMITS, bodyLength, checkFiles, useReviews, type Media, type Review } from "@/lib/reviews"
-import { useAccount, useAppState } from "@/lib/state"
+import { STAMPS_PER_STORE, useAccount, useAppState } from "@/lib/state"
 import { Btn, btn, cx, dateOnly, fieldClass, toast } from "@/ui"
 
 // ───────── 가게 리뷰 ─────────
 // 가게 화면(폰, 넓은 화면)에 같이 들어가는 리뷰 칸. 보는 것(목록)이 먼저이고, 쓰는 자리는 평소에 접혀 있다.
-// 위에는 지금 필요한 것 하나만 보여 준다: 로그인 안내 → 도장 안내 → "리뷰 쓰기" 버튼. 버튼을 누르면 쓰는 자리가 열린다.
-// 내가 쓴 리뷰는 목록의 내 글에서 "고치기"·"지우기"로 다룬다.
+// 위에는 지금 필요한 것 하나만 보여 준다: 로그인 안내 → "리뷰 쓰기" 버튼. 버튼을 누르면 쓰는 자리가 열린다.
+// 먹을 때마다(같은 가게 하루 한 번) 새 리뷰를 쓰고, 새 리뷰마다 도장이 찍힌다. 내가 쓴 리뷰는 목록의 내 글에서 "고치기"·"지우기"로 다룬다.
 // 글과 함께 사진·동영상을 붙일 수 있다. 안내 문구와 조건은 교수님 웹의 것과 같다.
 // 공개 닉네임은 가입할 때 닉네임이 먼저 채워져 있고, 리뷰마다 다른 이름으로 바꿔 쓸 수 있다.
 
@@ -18,7 +18,9 @@ const thumb = "size-[72px] shrink-0 rounded-xl bg-wash object-cover"
 export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<typeof useReviews> }) {
   const account = useAccount()
   const { member, stamps } = useAppState()
-  const { reviews, mine, failed, reload, save, remove } = data
+  const { reviews, today, failed, reload, save, remove } = data
+  /** 고치는 중인 내 리뷰. null이면 새로 쓰기 */
+  const [target, setTarget] = useState<Review | null>(null)
   const [nick, setNick] = useState("")
   const [body, setBody] = useState("")
   /** 이미 올라가 있는 첨부 가운데 남길 것 */
@@ -32,25 +34,29 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
 
   // 쓰는 자리를 처음 상태로: 내가 쓴 리뷰가 있으면 그 글과 첨부, 없으면 빈 칸
   const reset = () => {
-    setNick(mine?.nick ?? member?.nick ?? "")
-    setBody(mine?.body ?? "")
-    setKeep(mine?.media ?? [])
+    setNick(target?.nick ?? member?.nick ?? "")
+    setBody(target?.body ?? "")
+    setKeep(target?.media ?? [])
     setFiles([])
   }
   // 가게가 바뀌거나 내 리뷰가 바뀌면(올리거나 고치거나 지운 뒤) 쓰는 자리를 닫고 처음 상태로 돌린다
   useEffect(() => {
-    reset()
+    setTarget(null)
     setOpen(false)
+  }, [reviews, storeId])
+  // 쓰는 자리를 열 때마다 새로 쓰기면 빈 칸, 고치기면 그 글로 채운다
+  useEffect(() => {
+    reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine, storeId, member?.nick])
+  }, [open, target, member?.nick])
 
   // 새로 고른 파일을 올리기 전에 미리 보여 준다
   const previews = useMemo(() => files.map((file) => ({ file, url: URL.createObjectURL(file), video: file.type.startsWith("video/") })), [files])
   useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews])
 
   const signedUp = account.userId != null && member != null
-  const stamped = stamps.some((s) => s.storeId === storeId)
-  const same = mine != null && nick.trim() === mine.nick && body.trim() === mine.body && files.length === 0 && keep.length === mine.media.length
+  const stampsHere = stamps.filter((s) => s.storeId === storeId).length
+  const same = target != null && nick.trim() === target.nick && body.trim() === target.body && files.length === 0 && keep.length === target.media.length
   const counted = bodyLength(body)
   const short = counted < REVIEW_LIMITS.bodyMin
 
@@ -66,15 +72,17 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
     e.preventDefault()
     if (!nick.trim() || short) return
     setBusy(true)
-    const result = await save(nick.trim(), body.trim(), keep, files)
+    const result = await save(nick.trim(), body.trim(), keep, files, target ?? undefined)
     setBusy(false)
     toast(
       result === "saved"
-        ? mine
+        ? target
           ? "리뷰를 고쳤어요"
-          : "리뷰를 올렸어요"
-        : result === "no-stamp"
-          ? "이 가게에서 도장을 받은 뒤에 쓸 수 있어요"
+          : stampsHere >= STAMPS_PER_STORE
+            ? "리뷰를 올렸어요"
+            : "리뷰를 올리고 도장을 받았어요. 쿠오 먹이가 생겼어요"
+        : result === "today-done"
+          ? "이 가게 리뷰는 하루에 한 번 쓸 수 있어요"
           : result === "no-profile"
             ? "가입을 마친 뒤에 쓸 수 있어요"
             : result === "bad-media"
@@ -85,10 +93,10 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
     )
   }
 
-  const erase = async () => {
-    if (!window.confirm("내 리뷰를 지울까요?")) return
+  const erase = async (r: Review) => {
+    if (!window.confirm("이 리뷰를 지울까요? 받은 도장은 그대로예요.")) return
     setBusy(true)
-    const ok = await remove()
+    const ok = await remove(r)
     setBusy(false)
     toast(ok ? "리뷰를 지웠어요" : "지우지 못했어요. 잠시 뒤에 다시 해 주세요")
   }
@@ -99,19 +107,21 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
     <div>
       {!signedUp ? (
         <div className="flex items-center justify-between gap-3 rounded-3xl bg-card p-5">
-          <p className="text-[15px] text-ink2">로그인하고 도장을 받으면 리뷰를 쓸 수 있어요</p>
+          <p className="text-[15px] text-ink2">로그인하면 리뷰를 쓰고 도장을 받을 수 있어요</p>
           <Link to="/s/me" className={btn("line", "sm")}>
             로그인
           </Link>
         </div>
-      ) : !stamped ? (
-        <p className="rounded-3xl bg-card p-5 text-[15px] text-ink2">이 가게에서 도장을 받으면 리뷰를 쓸 수 있어요</p>
       ) : !open ? (
-        // 이미 쓴 사람에게는 아무것도 띄우지 않는다. 목록의 내 글에 고치기·지우기가 있다
-        !mine && (
+        // 오늘 이미 썼으면 안내만. 쓴 글은 목록의 내 글에서 고치기·지우기
+        today ? (
+          <p className="rounded-3xl bg-card p-5 text-[15px] text-ink2">오늘은 이 가게 리뷰를 썼어요. 다음에 또 먹으러 오면 또 쓸 수 있어요</p>
+        ) : (
           <div className="flex items-center justify-between gap-3 rounded-3xl bg-card p-5">
-            <p className="text-[15px] text-ink2">도장을 받은 가게예요. 리뷰를 쓸 수 있어요</p>
-            <Btn tone="leaf" size="sm" onClick={() => setOpen(true)}>
+            <p className="text-[15px] text-ink2">
+              {stampsHere >= STAMPS_PER_STORE ? `이 가게 도장 ${STAMPS_PER_STORE}개를 다 모았어요` : `먹고 리뷰를 쓰면 도장이 찍혀요 · ${stampsHere} / ${STAMPS_PER_STORE}`}
+            </p>
+            <Btn tone="leaf" size="sm" className="shrink-0" onClick={() => { setTarget(null); setOpen(true) }}>
               리뷰 쓰기
             </Btn>
           </div>
@@ -123,7 +133,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
           </label>
           <input id="review-nick" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={REVIEW_LIMITS.nick} autoComplete="off" className={cx(fieldClass, "max-w-60")} />
           <label htmlFor="review-body" className="mt-4 mb-1.5 block px-1 text-[13px] font-semibold text-ink2">
-            {mine ? "내 리뷰 고치기" : "먹어 본 후기"}
+            {target ? "내 리뷰 고치기" : "먹어 본 후기"}
           </label>
           <textarea
             id="review-body"
@@ -182,14 +192,14 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
                 size="sm"
                 disabled={busy}
                 onClick={() => {
-                  reset()
+                  setTarget(null)
                   setOpen(false)
                 }}
               >
                 취소
               </Btn>
               <Btn type="submit" tone="leaf" size="sm" disabled={busy || !nick.trim() || short || same}>
-                {busy ? "올리는 중" : mine ? "고치기" : "리뷰 등록"}
+                {busy ? "올리는 중" : target ? "고치기" : "리뷰 등록"}
               </Btn>
             </span>
           </div>
@@ -207,7 +217,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
         ) : reviews == null ? (
           <p className="px-1 py-3 text-[15px] text-ink3">불러오는 중이에요</p>
         ) : (
-          <ReviewList reviews={shown(reviews)} sample busy={busy} editing={open} onEdit={() => setOpen(true)} onErase={erase} />
+          <ReviewList reviews={shown(reviews)} sample busy={busy} editing={open} onEdit={(r) => { setTarget(r); setOpen(true) }} onErase={erase} />
         )}
       </div>
     </div>
@@ -233,7 +243,7 @@ const SAMPLE_KEYWORDS: [string, string, number][] = [
 ]
 const shown = (reviews: Review[]) => [...reviews, ...SAMPLE]
 
-function ReviewList({ reviews, sample, busy, editing, onEdit, onErase }: { reviews: Review[]; sample: boolean; busy: boolean; editing: boolean; onEdit: () => void; onErase: () => void }) {
+function ReviewList({ reviews, sample, busy, editing, onEdit, onErase }: { reviews: Review[]; sample: boolean; busy: boolean; editing: boolean; onEdit: (r: Review) => void; onErase: (r: Review) => void }) {
   const photos = reviews.flatMap((r) => r.media)
   return (
     <div className="rounded-3xl bg-card">
@@ -276,10 +286,10 @@ function ReviewList({ reviews, sample, busy, editing, onEdit, onErase }: { revie
             <p className="mt-3 px-5 text-[16px] leading-relaxed break-words whitespace-pre-line">{r.body}</p>
             {r.mine && !editing && (
               <div className="mt-3 flex justify-end gap-2 px-5">
-                <Btn tone="line" size="sm" disabled={busy} onClick={onEdit}>
+                <Btn tone="line" size="sm" disabled={busy} onClick={() => onEdit(r)}>
                   고치기
                 </Btn>
-                <Btn tone="line" size="sm" disabled={busy} onClick={onErase}>
+                <Btn tone="line" size="sm" disabled={busy} onClick={() => onErase(r)}>
                   지우기
                 </Btn>
               </div>

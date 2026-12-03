@@ -3,15 +3,18 @@ import { Link, Outlet, useNavigate, useParams } from "react-router-dom"
 
 import { STORES, favoritesFirst, filterStores, mapUrl, rotateForToday, type MenuItem } from "@/data/stores"
 import {
+  BOARD,
+  STAMPS_PER_STORE,
   COLA_AT,
   addFeedback,
   logInterest,
   redeemCoupon,
-  findStoreByCode,
+  rewardsLeft,
   firstStamps,
   kuoFoods,
   serverOn,
   todayStatus,
+  useAccount,
   useAppState,
   useStore,
   useStores,
@@ -470,6 +473,9 @@ export function StudentStore() {
             )}
           >
             {name}
+            {key === "reviews" && count && count !== "0" && (
+              <span className="ml-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-(--accent) px-1 align-[2px] text-[11px] font-bold text-white">{count}</span>
+            )}
           </button>
         ))}
       </div>
@@ -667,180 +673,115 @@ function Row({ label, value }: { label: string; value?: string }) {
 
 // ───────── 수첩: 가게마다 도장 여섯 칸 ─────────
 
-const PER_STORE = 6
-// 몇 번째 도장에 무엇을 주는지 (시험용)
+// 한 판(6칸)에서 몇 번째 도장에 무엇을 주는지
 const GIFTS: Record<number, { emoji: string; label: string }> = {
-  3: { emoji: "🥤", label: "콜라" },
-  6: { emoji: "👑", label: "쿠오 왕관" },
+  [COLA_AT]: { emoji: "🥤", label: "음료 1캔" },
+  [BOARD]: { emoji: "🎟️", label: "뽑기 티켓" },
 }
 
 export function StudentBook() {
   const stores = useStores()
-  const { stamps } = useAppState()
-  const got = firstStamps(stamps)
-  const [code, setCode] = useState("")
-  const navigate = useNavigate()
-  const done = got.size === STORES.length
-  const [open, setOpen] = useState<string | null>(null)
-  const openStore = stores.find((s) => s.id === open)
-  const openStamps = stamps.filter((x) => x.storeId === open).sort((a, b) => a.at - b.at)
-
-  // 코드를 넣어도 QR을 찍은 것과 같은 길로 간다 (가게 이야기 → 도장)
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const store = findStoreByCode(code)
-    if (!store) return toast("코드를 다시 확인해 주세요")
-    navigate(`/stamp/${store.id}?code=${store.stampCode}`)
-  }
+  const { stamps, coupons } = useAppState()
+  const { master } = useAccount()
+  // 도장 받은 차례대로 (가게마다 6개까지). 6개가 차면 새 판
+  const perStore = new Map<string, number>()
+  const order = [...stamps]
+    .sort((a, b) => a.at - b.at)
+    .filter((s) => {
+      const n = (perStore.get(s.storeId) ?? 0) + 1
+      perStore.set(s.storeId, n)
+      return n <= STAMPS_PER_STORE
+    })
+  const total = order.length
+  const boardNo = Math.floor(total / BOARD) + 1
+  const onBoard = order.slice((boardNo - 1) * BOARD)
+  const left = rewardsLeft(stamps, coupons, master)
 
   return (
     <div className="px-5 pt-4">
       <h1 className="px-1 text-[26px] leading-tight font-bold">도장 수첩</h1>
-      <p className="mt-1.5 px-1 text-[15px] text-ink2">
-        {done ? "여섯 곳을 모두 다녀왔어요. 고마워요." : `가게에 들를 때마다 도장이 찍혀요 · ${got.size} / ${STORES.length}`}
-      </p>
+      <p className="mt-1.5 px-1 text-[15px] text-ink2">먹고 리뷰를 쓸 때마다 도장이 하나 찍혀요. 6개를 채우면 새 판이 시작돼요.</p>
 
-      {/* 수첩 한 장 */}
+      {/* 지금 판 */}
       <div className="mt-5 rounded-3xl bg-card px-4 py-6">
-        <ul className="grid grid-cols-3 gap-x-2 gap-y-6">
-          {stores.map((store, i) => {
-            const stamp = got.get(store.id)
-            const n = stamps.filter((x) => x.storeId === store.id).length
+        <div className="flex items-baseline justify-between px-1">
+          <p className="text-[17px] font-bold">{boardNo}번째 판</p>
+          <p className="text-[13px] text-ink3 tabular-nums">
+            {onBoard.length} / {BOARD}
+          </p>
+        </div>
+        <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-6">
+          {Array.from({ length: BOARD }, (_, k) => {
+            const stamp = onBoard[k]
+            const store = stores.find((x) => x.id === stamp?.storeId)
+            const gift = GIFTS[k + 1]
             return (
-              <li key={store.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpen(open === store.id ? null : store.id)}
-                  aria-expanded={open === store.id}
-                  className={cx("flex w-full flex-col items-center gap-2 rounded-2xl py-1", open === store.id && "bg-wash")}
-                >
-                  <Seal name={store.name} at={stamp?.at} index={i + 1} size={72} logo={store.logo} />
-                  <span className={cx("text-center text-[13px] font-semibold", stamp ? "text-ink" : "text-ink3")}>
-                    {store.name}
-                  </span>
-                  <span className="text-[12px] text-ink3 tabular-nums">
-                    {Math.min(n, PER_STORE)} / {PER_STORE}
-                  </span>
-                </button>
+              <li key={k} className="flex flex-col items-center gap-2">
+                <div className="relative">
+                  <Seal name={store?.name} at={stamp?.at} index={k + 1} size={72} logo={store?.logo} />
+                  {gift && (
+                    <span
+                      aria-label={gift.label}
+                      className={cx("absolute -top-1 -right-2 grid size-7 place-items-center rounded-full bg-card text-[15px]", stamp ? "ring-2 ring-leaf" : "ring-1 ring-line")}
+                    >
+                      {gift.emoji}
+                    </span>
+                  )}
+                </div>
+                <span className={cx("max-w-full truncate text-center text-[13px] font-semibold", store ? "text-ink" : "text-ink3")}>
+                  {store?.name ?? (gift ? gift.label : `${k + 1}번째`)}
+                </span>
               </li>
             )
           })}
         </ul>
       </div>
 
-      {/* 고른 가게의 도장 여섯 칸 */}
-      {openStore && (
-        <div className="mt-4 rounded-3xl bg-card px-4 py-6">
-          <p className="px-1 text-[17px] font-bold">{openStore.name} 도장</p>
-          <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-6">
-            {Array.from({ length: PER_STORE }, (_, k) => {
-              const s = openStamps[k]
-              const gift = GIFTS[k + 1]
-              return (
-                <li key={k} className="flex flex-col items-center gap-2">
-                  <div className="relative">
-                    <Seal name={openStore.name} at={s?.at} index={k + 1} size={64} logo={openStore.logo} />
-                    {gift && (
-                      <span
-                        aria-label={gift.label}
-                        className={cx(
-                          "absolute -top-1 -right-2 grid size-7 place-items-center rounded-full bg-card text-[15px]",
-                          s ? "ring-2 ring-leaf" : "ring-1 ring-line",
-                        )}
-                      >
-                        {gift.emoji}
-                      </span>
-                    )}
-                  </div>
-                  {gift && <span className="text-[12px] font-semibold text-leaf">{gift.label}</span>}
-                </li>
-              )
-            })}
-          </ul>
-          {openStamps.length >= COLA_AT && <ColaCoupon storeId={openStore.id} />}
+      {left.cola > 0 && <ColaCoupon />}
+      <RecentCola />
+
+      {/* 뽑기 티켓. 뽑기는 쿠오 탭에서 */}
+      {left.gacha > 0 && (
+        <div className="mt-4 flex items-center gap-4 rounded-3xl border-2 border-dashed border-[#7c5cd6]/50 bg-[#efe9fd] px-5 py-4">
+          <span className="text-[40px] leading-none">🎟️</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[17px] font-bold">쿠오 뽑기 티켓{!master && left.gacha > 1 ? ` ${left.gacha}장` : ""}</p>
+            <p className="text-[13px] text-ink2">꾸미기나 맵 하나가 나와요. 이미 있으면 꽝</p>
+          </div>
+          <Link to="/s/kuo?panel=gacha" className={btn("ink", "sm", "shrink-0")}>
+            뽑으러 가기
+          </Link>
         </div>
       )}
 
-      <section className="mt-8">
-        <SectionTitle>도장 찍기</SectionTitle>
-        <p className="text-[15px] leading-relaxed text-ink2">
-          가게에 놓인 QR을 폰 카메라로 찍으면 가게 이야기가 나오고, 끝까지 읽으면 도장이 찍혀요. 안 되면 QR 아래 코드를 넣어 주세요.
-        </p>
-        <form onSubmit={submit} className="mt-3 flex gap-2">
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={4}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            aria-label="매장 코드"
-            placeholder="코드 4자리"
-            className={cx(fieldClass, "min-w-0 flex-1 font-semibold tracking-[0.2em] placeholder:tracking-normal")}
-          />
-          <Btn type="submit" disabled={code.trim().length < 4}>
-            찍기
-          </Btn>
-        </form>
-        <p className="mt-3 text-[13px] leading-relaxed text-ink3">
-          한 가게에서 하루에 한 번 찍을 수 있어요. 완주 선물은 정해지면 소식에서 알려드릴게요.
-        </p>
-      </section>
+      <p className="mt-6 px-1 text-[13px] leading-relaxed text-ink3">
+        가게 화면의 리뷰 탭에서 리뷰를 올리면 도장이 찍혀요 (같은 가게는 하루 한 번, 가게마다 6개까지). 판마다 3번째 도장에 음료 1캔, 6번째 도장에 쿠오 뽑기 티켓을 드려요.
+      </p>
     </div>
   )
 }
 
-// 콜라 쿠폰. 학생이 사장님 앞에서 직접 눌러 쓴다.
+// 음료 쿠폰 (판마다 3번째 도장에 한 장). 학생이 사장님 앞에서 직접 눌러 쓴다.
 // 쓴 뒤 10분 동안은 "사용됨"과 초까지 가는 시계를 크게 보여 줘서, 캡처한 그림과 구분되게 한다.
 const SHOW_USED_MS = 10 * 60 * 1000
 const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
 
-function ColaCoupon({ storeId }: { storeId: string }) {
-  const { coupons } = useAppState()
-  const used = coupons.find((c) => c.storeId === storeId && c.kind === "cola")
+function ColaCoupon() {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [now, setNow] = useState(Date.now())
-  const fresh = used != null && now - used.at < SHOW_USED_MS
-
-  useEffect(() => {
-    if (!fresh) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [fresh])
 
   const use = async () => {
     setBusy(true)
-    const r = await redeemCoupon(storeId)
+    const r = await redeemCoupon()
     setBusy(false)
     setAsking(false)
-    setNow(Date.now())
     if (r === "failed") toast("쓰지 못했어요. 잠시 뒤에 다시 해 주세요")
-    else if (r === "not-yet") toast("도장이 아직 모자라요")
-  }
-
-  if (used && fresh) {
-    return (
-      <div className="mt-6 rounded-2xl bg-leaf px-5 py-6 text-center text-white">
-        <p className="text-[15px] font-semibold">🥤 콜라 쿠폰</p>
-        <p className="mt-1 text-[32px] font-bold">사용됨</p>
-        <p className="mt-2 text-[28px] font-bold tabular-nums">{clock.format(now)}</p>
-        <p className="mt-2 text-[13px] opacity-80">사장님께 이 화면을 보여 주세요</p>
-      </div>
-    )
-  }
-
-  if (used) {
-    return (
-      <p className="mt-6 rounded-2xl bg-wash px-5 py-4 text-center text-[14px] text-ink3">
-        🥤 콜라 쿠폰 · {dateTime.format(used.at)}에 썼어요
-      </p>
-    )
+    else if (r === "not-yet") toast("남은 쿠폰이 없어요")
   }
 
   return (
-    <div className="mt-6 rounded-2xl bg-seal-soft px-5 py-5">
-      <p className="text-[17px] font-bold">🥤 콜라 1개 쿠폰</p>
+    <div className="mt-4 rounded-3xl bg-seal-soft px-5 py-5">
+      <p className="text-[17px] font-bold">🥤 음료 1캔 쿠폰</p>
       <p className="mt-1 text-[14px] leading-relaxed text-ink2">
         {asking ? "지금 쓸까요? 한 번 쓰면 다시 쓸 수 없어요." : "가게에서 사장님께 보여 드리면서 눌러 주세요."}
       </p>
@@ -858,6 +799,31 @@ function ColaCoupon({ storeId }: { storeId: string }) {
           사용하기
         </Btn>
       )}
+    </div>
+  )
+}
+
+// 방금(10분 안에) 쓴 음료 쿠폰
+function RecentCola() {
+  const { coupons } = useAppState()
+  const last = coupons.filter((c) => c.kind === "cola").sort((a, b) => b.at - a.at)[0]
+  const [now, setNow] = useState(Date.now())
+  const fresh = last != null && now - last.at < SHOW_USED_MS
+
+  useEffect(() => {
+    if (!last) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [last])
+
+  if (!fresh) return null
+  return (
+    <div className="mt-4 rounded-3xl bg-leaf px-5 py-6 text-center text-white">
+      <p className="text-[15px] font-semibold">🥤 음료 쿠폰</p>
+      <p className="mt-1 text-[32px] font-bold">사용됨</p>
+      <p className="mt-2 text-[28px] font-bold tabular-nums">{clock.format(now)}</p>
+      <p className="mt-2 text-[13px] opacity-80">사장님께 이 화면을 보여 주세요</p>
     </div>
   )
 }

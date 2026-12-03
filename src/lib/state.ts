@@ -12,7 +12,8 @@ import { supabase } from "@/lib/supabase"
 
 export type Role = "student" | "owner" | "admin"
 export type Stamp = { storeId: string; at: number }
-export type CouponUse = { storeId: string; kind: "cola"; at: number }
+/** item = 뽑기로 나온 굿즈 id (kind가 gacha일 때) */
+export type CouponUse = { storeId: string; kind: "cola" | "gacha"; at: number; item?: string }
 export type StatusKind = "open" | "closed" | "soldout"
 export type Post = { id: string; storeId?: string; at: number; body: string }
 export type Feedback = { id: string; storeId: string; at: number; body: string }
@@ -184,7 +185,7 @@ async function loadMine(userId: string) {
     supabase.from("stamps").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.from("kuo_fed").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.rpc("my_role"),
-    supabase.from("coupon_uses").select("store_id, kind, at").eq("user_id", userId),
+    supabase.from("coupon_uses").select("store_id, kind, at, item").eq("user_id", userId),
     supabase.rpc("my_reviewed"),
   ])
   if (account.userId !== userId) return
@@ -211,7 +212,7 @@ async function loadMine(userId: string) {
     member: p ? { nick: p.nick, at: Date.parse(p.created_at), email: p.email ?? undefined, phone: p.phone ?? undefined, notify: p.notify } : null,
     stamps: role.master ? withMasterStamps(rows(stamps.data)) : rows(stamps.data),
     // 쿠폰 표(coupons.sql)가 아직 없으면 빈 채로 둔다
-    coupons: (coupons.data ?? []).map((r) => ({ storeId: r.store_id, kind: r.kind, at: Date.parse(r.at) })),
+    coupons: (coupons.data ?? []).map((r) => ({ storeId: r.store_id ?? "", kind: r.kind, at: Date.parse(r.at), item: r.item ?? undefined })),
     kuo: { fed: rows(fed.data), wear: fixWear(p?.wear) },
     // reviews-rules.sql을 아직 실행하지 않았으면 빈 채로 둔다
     reviewed: ((reviewed.data ?? []) as unknown[]).map(String),
@@ -379,35 +380,6 @@ export function saveStoreEdit(storeId: string, edit: StoreEdit) {
 
 // ───────── 스탬프 ─────────
 
-/** bad-code = 서버가 코드를 받아 주지 않음, failed = 서버에 닿지 못했거나 로그인하지 않음 */
-export type StampResult = "added" | "already-today" | "completed" | "bad-code" | "failed"
-
-/** 한 매장에서 하루에 한 번만 쌓입니다. 서버가 있으면 코드와 하루 한 번을 서버가 확인합니다 (add_stamp). */
-export async function addStamp(storeId: string, code: string): Promise<StampResult> {
-  const before = new Set(state.stamps.map((x) => x.storeId))
-  const put = (): StampResult => {
-    update((s) => ({ ...s, stamps: [...s.stamps, { storeId, at: Date.now() }] }))
-    return !before.has(storeId) && before.size === STORES.length - 1 ? "completed" : "added"
-  }
-  if (!supabase) {
-    const today = dayKey()
-    if (state.stamps.some((x) => x.storeId === storeId && dayKey(x.at) === today)) return "already-today"
-    return put()
-  }
-  if (!account.userId) return "failed"
-  const { data, error } = await supabase.rpc("add_stamp", { p_store: storeId, p_code: code })
-  if (error) return "failed"
-  if (data === "added") return put()
-  // 다른 기기에서 이미 받은 경우. 이 기기의 기록을 서버와 다시 맞춘다
-  if (data === "already-today") void loadMine(account.userId)
-  return data === "already-today" ? "already-today" : "bad-code"
-}
-
-export function findStoreByCode(code: string): Store | undefined {
-  const c = code.trim().toUpperCase()
-  return c ? STORES.find((s) => s.stampCode === c) : undefined
-}
-
 /** 매장별 첫 스탬프 */
 export function firstStamps(stamps: Stamp[]): Map<string, Stamp> {
   const map = new Map<string, Stamp>()
@@ -417,24 +389,68 @@ export function firstStamps(stamps: Stamp[]): Map<string, Stamp> {
 
 // ───────── 쿠폰 ─────────
 
-/** 콜라 쿠폰에 필요한 한 가게 도장 수 */
+/** 한 판의 도장 수. 다 차면 새 판 */
+export const BOARD = 6
+/** 판마다 몇 번째 도장에 음료 쿠폰 */
 export const COLA_AT = 3
 
-/** used = 이번에 씀, already = 이미 씀, not-yet = 도장이 모자람, failed = 서버에 닿지 못함 */
-export async function redeemCoupon(storeId: string): Promise<"used" | "already" | "not-yet" | "failed"> {
-  if (state.coupons.some((c) => c.storeId === storeId && c.kind === "cola")) return "already"
-  if (state.stamps.filter((x) => x.storeId === storeId).length < COLA_AT) return "not-yet"
-  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId, kind: "cola", at: Date.now() }] }))
+/** 한 가게에서 받을 수 있는 도장 수 */
+export const STAMPS_PER_STORE = 6
+
+/** 도장 합계. 먹을 때마다 리뷰 = 도장 하나 (가게마다 6개까지만 센다) */
+export function stampTotal(stamps: Stamp[]) {
+  const count = new Map<string, number>()
+  for (const s of stamps) count.set(s.storeId, (count.get(s.storeId) ?? 0) + 1)
+  let total = 0
+  for (const n of count.values()) total += Math.min(n, STAMPS_PER_STORE)
+  return total
+}
+
+/** 지금까지 생긴 음료 쿠폰·뽑기 티켓 수에서 쓴 것을 뺀 것. 마스터는 늘 하나씩 남아 있다 */
+export function rewardsLeft(stamps: Stamp[], coupons: CouponUse[], master = false) {
+  const n = stampTotal(stamps)
+  const cola = Math.floor(n / BOARD) + (n % BOARD >= COLA_AT ? 1 : 0) - coupons.filter((c) => c.kind === "cola").length
+  const gacha = Math.floor(n / BOARD) - coupons.filter((c) => c.kind === "gacha").length
+  return master ? { cola: 1, gacha: 1 } : { cola: Math.max(0, cola), gacha: Math.max(0, gacha) }
+}
+
+/** 음료 쿠폰 한 장 쓰기. used = 이번에 씀, not-yet = 남은 쿠폰이 없음, failed = 서버에 닿지 못함 */
+export async function redeemCoupon(): Promise<"used" | "not-yet" | "failed"> {
+  if (rewardsLeft(state.stamps, state.coupons, account.master).cola < 1) return "not-yet"
+  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId: "", kind: "cola", at: Date.now() }] }))
   if (!supabase) {
     put()
     return "used"
   }
   if (!account.userId) return "failed"
-  const { data, error } = await supabase.rpc("use_coupon", { p_store: storeId, p_kind: "cola" })
+  const { data, error } = await supabase.rpc("use_coupon", { p_store: null, p_kind: "cola" })
   if (error) return "failed"
   if (data === "used") put()
   else void loadMine(account.userId)
   return data
+}
+
+/** 뽑기 티켓 한 장 쓰기. pool(모든 굿즈 id) 중 하나를 고르게 뽑는다. 이미 가진 것이 나오면 꽝. 지금은 모두 같은 확률 */
+export async function drawGacha(pool: string[]): Promise<{ result: "used" | "not-yet" | "failed" | "empty"; item?: string }> {
+  if (rewardsLeft(state.stamps, state.coupons, account.master).gacha < 1) return { result: "not-yet" }
+  if (!pool.length) return { result: "empty" }
+  const item = pool[Math.floor(Math.random() * pool.length)]
+  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId: "", kind: "gacha", at: Date.now(), item }] }))
+  if (!supabase) {
+    put()
+    return { result: "used", item }
+  }
+  if (!account.userId) return { result: "failed" }
+  const { data, error } = await supabase.rpc("draw_gacha", { p_item: item })
+  if (error) return { result: "failed" }
+  if (data === "used") put()
+  else void loadMine(account.userId)
+  return { result: data, item: data === "used" ? item : undefined }
+}
+
+/** 리뷰를 올린 뒤 도장·쿠폰을 서버와 다시 맞춘다 */
+export function refreshMine() {
+  if (account.userId) void loadMine(account.userId)
 }
 
 // ───────── 가입 ─────────
@@ -456,7 +472,7 @@ export function kuoFoods(stamps: Stamp[], fed: State["kuo"]["fed"]): Map<string,
 }
 
 export function feedKuo(storeId: string) {
-  if ((kuoFoods(state.stamps, state.kuo.fed).get(storeId) ?? 0) <= 0) return
+  if (!account.master && (kuoFoods(state.stamps, state.kuo.fed).get(storeId) ?? 0) <= 0) return
   update((s) => ({ ...s, kuo: { ...s.kuo, fed: [...s.kuo.fed, { storeId, at: Date.now() }] } }))
   const userId = account.userId
   if (!supabase || !userId) return

@@ -5,16 +5,20 @@ import * as THREE from "three"
 
 import { buildFood, type Food } from "./kuoFood"
 import { buildKuo, type KuoWear } from "./kuoModel"
+import { buildEgg, type KuoEgg } from "./kuoEgg"
 import { buildScenery } from "./kuoScenery"
 import { KUO_DIMENSIONS, type GrowthStage } from "./kuoSoft"
 
 /** 카메라 자리. lookY = 바라보는 높이 */
 const CAMERA = { y: 2.7, z: 12.4, lookY: 0.55 }
 
+/** 0 = 알, 1 = 아기, 2 = 꼬마, 3 = 대장 */
+export type ShownStage = 0 | GrowthStage
+
 export type KuoStage = {
   setWear: (wear: KuoWear) => void
   /** 밥을 먹는 중이면 다 먹은 뒤에 바뀐다 */
-  setStage: (stage: GrowthStage) => void
+  setStage: (stage: ShownStage) => void
   /** 한 번 뛰면서 돈다 */
   cheer: () => void
   /** 그 가게 음식이 앞에 나오고, 세 입에 나눠 먹은 뒤 뛰면서 돈다 */
@@ -32,7 +36,7 @@ export type KuoStage = {
  * clay가 참이면 색과 무늬를 빼고 한 가지 색으로만 그린다 (형태만 확인할 때).
  * clouds가 거짓이면 뒤쪽 구름과 눈송이를 뺀다 (흰 바탕 칸). theme = 맵 (kuoThemes.ts)
  */
-export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: number, clay = false, { clouds = true, theme = "main" } = {}): KuoStage | null {
+export function mountKuo(el: HTMLElement, shown: ShownStage = 1, fixedYaw?: number, clay = false, { clouds = true, theme = "main" } = {}): KuoStage | null {
   let renderer: THREE.WebGLRenderer
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -59,10 +63,26 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
   rim.position.set(-3, 2, -3)
   scene.add(rim)
 
+  // 알일 때는 아기 쿠오 몸을 숨겨 두고 알을 보여 준다
+  const growth: GrowthStage = shown === 0 ? 1 : shown
   let currentStage = growth
   let wear: KuoWear = {}
   let kuo = buildKuo(clay, growth)
   scene.add(kuo.root)
+  const eggHolder = new THREE.Group()
+  let egg: KuoEgg | null = null
+  const showEgg = (on: boolean) => {
+    if (on && !egg) {
+      egg = buildEgg()
+      egg.root.position.y = -1.2
+      eggHolder.add(egg.root)
+    }
+    eggHolder.visible = on
+    kuo.root.visible = !on
+  }
+  scene.add(eggHolder)
+  showEgg(shown === 0)
+  let isEgg = shown === 0
   const makeHelper = () => {
     const helper = new THREE.SkeletonHelper(kuo.root)
     helper.visible = false
@@ -120,9 +140,11 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
   let yaw = REST
   let dragging: { x: number; yaw: number } | null = null
   let cheerAt = -1
+  /** 알이 깨지기 시작한 시각(초). 깨지는 중이 아니면 -1 */
+  let hatchAt = -1
   /** 먹는 중인 음식. at = 나온 시각(초) */
   let meal: { food: Food; at: number } | null = null
-  let pendingStage: GrowthStage | null = null
+  let pendingStage: ShownStage | null = null
   let walking = false
   let routeAngle = 0
   let heading = 0
@@ -152,8 +174,24 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
   let previous = start
   let frame = 0
 
-  const applyStage = (value: GrowthStage) => {
-    if (value === currentStage) return
+  const applyStage = (shownValue: ShownStage) => {
+    // 알에서 쿠오가 될 때는 바로 바꾸지 않고 껍질이 깨지는 장면을 보여 준다
+    const hatching = isEgg && shownValue !== 0 && !still
+    isEgg = shownValue === 0
+    const value: GrowthStage = shownValue === 0 ? 1 : shownValue
+    if (value !== currentStage) rebuild(value)
+    if (hatching) {
+      hatchAt = (performance.now() - start) / 1000
+      eggHolder.visible = true
+      kuo.root.visible = false
+    } else {
+      hatchAt = -1
+      egg?.reset()
+      showEgg(isEgg)
+    }
+  }
+
+  const rebuild = (value: GrowthStage) => {
     const before = performance.now()
     const next = buildKuo(clay, value)
     next.setWear(wear)
@@ -219,7 +257,7 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
     const turn = Math.atan2(Math.sin(targetHeading - heading), Math.cos(targetHeading - heading))
     heading = Math.abs(turn) < 0.001 ? targetHeading : heading + turn * (1 - Math.exp(-6 * dt))
     // Turn towards the path before taking the first step, avoiding a sideways slide.
-    const moving = walking && !dragging && cheerAt < 0 && !meal && !document.hidden && Math.abs(turn) < 0.45
+    const moving = walking && !isEgg && !dragging && cheerAt < 0 && !meal && !document.hidden && Math.abs(turn) < 0.45
     if (moving) {
       // A small oval fits the existing mobile stage. Travel speed matches the
       // shortened source stride (~0.52 units per 1.33-second walk cycle).
@@ -277,6 +315,38 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
       spot.z + Math.cos(facing) * reach,
     )
     kuo.root.scale.set(1 - breath * 0.012, 1 + breath * 0.018, 1 - breath * 0.012)
+    // 알은 쿠오 자리에서 같이 돌고 뛰고, 가만히 있을 때는 좌우로 흔들흔들
+    if (isEgg || hatchAt >= 0) {
+      eggHolder.position.copy(kuo.root.position)
+      eggHolder.rotation.set(tilt, facing, still ? 0 : Math.sin(t * 2.6) * 0.07)
+      eggHolder.scale.copy(kuo.root.scale)
+    }
+    // 부화: 알이 부르르 떨다가 → 윗껍질이 튀어 오르고 아랫껍질이 작아지며 → 쿠오가 톡 나온다
+    if (hatchAt >= 0 && egg) {
+      const SHAKE = 0.9
+      const BREAK = 0.7
+      const p = t - hatchAt
+      if (p < SHAKE) {
+        eggHolder.rotation.z = Math.sin(p * 48) * 0.13 * (0.4 + p / SHAKE)
+      } else {
+        if (!kuo.root.visible) {
+          egg.teeth.visible = true
+          kuo.root.visible = true
+          cheerAt = t
+        }
+        const q = Math.min((p - SHAKE) / BREAK, 1)
+        egg.top.position.set(-0.5 * q, 1.3 * q - 0.6 * q * q, 0.2 * q)
+        egg.top.rotation.z = 1.4 * q
+        egg.top.scale.setScalar(Math.max(1 - q * q, 0.001))
+        egg.bottom.scale.setScalar(Math.max(1 - q, 0.001))
+        kuo.root.scale.multiplyScalar(backOut(Math.min(q / 0.7, 1)) * 0.9 + 0.1)
+        if (q >= 1) {
+          hatchAt = -1
+          egg.reset()
+          showEgg(false)
+        }
+      }
+    }
     shadow.scale.set(1.25 * size * (1 - jump * 0.5), 0.9 * size * (1 - jump * 0.5), 1)
     shadow.position.x = spot.x + 0.25 * size
     shadow.position.z = spot.z
@@ -334,6 +404,7 @@ export function mountKuo(el: HTMLElement, growth: GrowthStage = 1, fixedYaw?: nu
       canvas.removeEventListener("pointercancel", up)
       kuo.dispose()
       disposeHelper(rigHelper)
+      egg?.dispose()
       shadow.geometry.dispose()
       shadow.material.dispose()
       renderer.dispose()

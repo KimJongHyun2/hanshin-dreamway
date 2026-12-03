@@ -6,9 +6,8 @@ import { AdminFindings, AdminLayout, AdminOverview, AdminTools } from "@/pages/A
 import { StudentCourses } from "@/pages/Courses"
 import { DesktopHome, DesktopLayout, DesktopNews, DesktopSaved, DesktopStore } from "@/pages/Desktop"
 import { Credits } from "@/pages/Credits"
-import { OwnerInfo, OwnerLayout, OwnerPick, OwnerQr, OwnerToday } from "@/pages/Owner"
+import { OwnerInfo, OwnerLayout, OwnerPick, OwnerToday } from "@/pages/Owner"
 import { StudentKuo } from "@/pages/Kuo"
-import { StampStory } from "@/pages/Stamp"
 import { StudentBook, StudentHome, StudentLayout, StudentNews, StudentStore, StudentTrail } from "@/pages/Student"
 import { Toasts, useIsDesktop } from "@/ui"
 
@@ -18,7 +17,6 @@ import { Toasts, useIsDesktop } from "@/ui"
 //   #/o/...       사장님 화면 (그 가게의 사장님 계정과 운영진 계정만)
 //   #/a/...       운영팀 (운영진 계정만)
 // 학생 화면에는 사장님·운영팀 화면으로 가는 길이 없다. 같은 로그인 창에서 그 계정으로 로그인하면 자기 화면으로 바로 들어간다 (lib/state.ts).
-//   #/stamp/...   매장 QR이 여는 주소 (가게 이야기 → 도장)
 export function App() {
   return (
     <HashRouter>
@@ -50,14 +48,12 @@ export function App() {
           />
           <Route path="kuo" element={<LoginGate><StudentKuo /></LoginGate>} />
         </Route>
-        <Route path="stamp/:id" element={<LoginGate page><StampStory /></LoginGate>} />
         <Route path="credits" element={<Credits />} />
 
         <Route path="o" element={<RoleGate need="owner"><OwnerPick /></RoleGate>} />
         <Route path="o/:id" element={<RoleGate need="owner"><OwnerLayout /></RoleGate>}>
           <Route index element={<OwnerToday />} />
           <Route path="info" element={<OwnerInfo />} />
-          <Route path="qr" element={<OwnerQr />} />
         </Route>
 
         <Route path="a" element={<RoleGate need="admin"><AdminLayout /></RoleGate>}>

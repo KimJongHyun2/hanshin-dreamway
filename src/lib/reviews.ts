@@ -1,10 +1,10 @@
 // 가게 리뷰. 서버(Supabase)에만 있고 기기에는 저장하지 않는다. 테이블과 함수는 supabase/reviews*.sql.
-// 리뷰는 모두에게 보이고, 그 가게에서 도장을 받은 회원만 한 가게에 하나씩 쓸 수 있다.
+// 리뷰는 모두에게 보이고, 회원은 먹을 때마다(같은 가게 하루 한 번) 새 리뷰를 쓰고, 새 리뷰마다 그 가게 도장이 찍힌다 (가게마다 6개까지).
 // 사진·동영상은 Supabase Storage(review-media)에 올리고 리뷰에는 경로만 적는다.
 
 import { useEffect, useState } from "react"
 
-import { setReviewed, useAccount } from "@/lib/state"
+import { refreshMine, setReviewed, useAccount } from "@/lib/state"
 import { supabase } from "@/lib/supabase"
 
 const BUCKET = "review-media"
@@ -29,8 +29,8 @@ export type Media = { path: string; kind: "image" | "video"; url: string }
 /** nick = 리뷰에 적은 공개 닉네임(가입할 때 닉네임과 달라도 된다), mine = 내가 쓴 것인지 */
 export type Review = { id: number; nick: string; body: string; media: Media[]; at: number; mine: boolean }
 
-/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-stamp = 이 가게 도장이 없음, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, failed = 서버에 닿지 못함 */
-export type SaveResult = "saved" | "bad-nick" | "no-stamp" | "no-profile" | "bad-body" | "bad-media" | "failed"
+/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, today-done = 오늘 이 가게에 이미 씀, not-found = 고칠 리뷰가 없음, failed = 서버에 닿지 못함 */
+export type SaveResult = "saved" | "bad-nick" | "no-profile" | "bad-body" | "bad-media" | "today-done" | "not-found" | "failed"
 
 type Row = { id: number; nick: string; body: string; media: { path: string; kind: "image" | "video" }[] | null; created_at: string; mine: boolean }
 
@@ -81,10 +81,12 @@ export function useReviews(storeId: string) {
   }, [storeId, ready, userId, round])
 
   const reload = () => setRound((n) => n + 1)
-  const mine = reviews?.find((r) => r.mine)
+  // 오늘(한국 시간) 이 가게에 쓴 내 리뷰. 있으면 오늘은 새로 쓸 수 없다
+  const kst = (t: number) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10)
+  const today = reviews?.find((r) => r.mine && kst(r.at) === kst(Date.now()))
 
-  /** keep = 이미 올라가 있는 첨부 가운데 남길 것, files = 새로 올릴 파일 */
-  const save = async (nick: string, body: string, keep: Media[], files: File[]): Promise<SaveResult> => {
+  /** keep = 이미 올라가 있는 첨부 가운데 남길 것, files = 새로 올릴 파일, target = 고칠 내 리뷰 (없으면 새로 쓰기) */
+  const save = async (nick: string, body: string, keep: Media[], files: File[], target?: Review): Promise<SaveResult> => {
     if (!supabase || !userId) return "failed"
     const store = supabase.storage.from(BUCKET)
     const added: { path: string; kind: "image" | "video" }[] = []
@@ -103,30 +105,33 @@ export function useReviews(storeId: string) {
     }
 
     const media = [...keep.map(({ path, kind }) => ({ path, kind })), ...added]
-    const { data, error } = await supabase.rpc("save_review", { p_store: storeId, p_nick: nick, p_body: body, p_media: media })
+    const { data, error } = await supabase.rpc("save_review", { p_store: storeId, p_nick: nick, p_body: body, p_media: media, p_id: target?.id ?? null })
     if (error || data !== "saved") {
       // 리뷰가 올라가지 않았으면 방금 올린 파일도 남기지 않는다
       await undo()
       return error ? "failed" : (data as SaveResult)
     }
     // 고치면서 뺀 첨부는 저장소에서도 지운다
-    const dropped = (mine?.media ?? []).filter((m) => !keep.some((k) => k.path === m.path)).map((m) => m.path)
+    const dropped = (target?.media ?? []).filter((m) => !keep.some((k) => k.path === m.path)).map((m) => m.path)
     if (dropped.length) await store.remove(dropped)
     setReviewed(storeId, true)
+    // 새 리뷰면 서버가 도장을 같이 찍었으니 도장을 다시 받아 온다
+    refreshMine()
     reload()
     return "saved"
   }
 
-  const remove = async (): Promise<boolean> => {
+  const remove = async (target: Review): Promise<boolean> => {
     if (!supabase) return false
-    const paths = (mine?.media ?? []).map((m) => m.path)
-    const { error } = await supabase.rpc("delete_review", { p_store: storeId })
+    const paths = target.media.map((m) => m.path)
+    const { error } = await supabase.rpc("delete_review", { p_id: target.id })
     if (error) return false
     if (paths.length) await supabase.storage.from(BUCKET).remove(paths)
-    setReviewed(storeId, false)
+    // 이 가게에 남은 내 리뷰가 없으면 "리뷰 쓴 가게"에서 뺀다
+    if (!reviews?.some((r) => r.mine && r.id !== target.id)) setReviewed(storeId, false)
     reload()
     return true
   }
 
-  return { reviews, mine, failed, reload, save, remove }
+  return { reviews, today, failed, reload, save, remove }
 }

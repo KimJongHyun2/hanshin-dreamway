@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react"
 import { Link, Navigate, Outlet, useOutletContext, useParams } from "react-router-dom"
-import { QRCodeSVG } from "qrcode.react"
 
 import type { MenuItem, Store } from "@/data/stores"
 import { useStoreOverview } from "@/lib/admin"
@@ -16,15 +15,11 @@ import {
   useStore,
   useStores,
 } from "@/lib/state"
-import { Analytics01Icon, Note01Icon, QrCodeIcon } from "@hugeicons/core-free-icons"
+import { Analytics01Icon, Note01Icon } from "@hugeicons/core-free-icons"
 
 import { Btn, Card, Chevron, SectionTitle, Shell, Thumb, cx, dateTime, fieldClass, toast } from "@/ui"
 
 // 사장님 화면의 원칙: 글씨는 크게, 한 화면에 할 일은 하나씩, 1분 안에 끝나게.
-
-export function stampUrl(store: Store) {
-  return `${window.location.origin}${window.location.pathname}#/stamp/${store.id}?code=${store.stampCode}`
-}
 
 // ───────── 어느 가게인지 고르기 (운영진에게만 보인다. 사장님은 자기 가게로 바로 간다) ─────────
 
@@ -64,7 +59,6 @@ export function OwnerLayout() {
   const tabs = [
     { to: `/o/${store.id}`, label: "우리 가게", icon: Analytics01Icon, end: true },
     { to: `/o/${store.id}/info`, label: "가게 정보", icon: Note01Icon },
-    { to: `/o/${store.id}/qr`, label: "도장 QR", icon: QrCodeIcon },
   ]
   return (
     <Shell role="owner" title={store.name} tabs={tabs}>
@@ -326,22 +320,5 @@ export function OwnerInfo() {
         저장하기
       </Btn>
     </form>
-  )
-}
-
-// ───────── 도장 QR ─────────
-
-export function OwnerQr() {
-  const store = useOwnerStore()
-  return (
-    <div className="px-5 pt-6 text-center min-[960px]:mx-5 min-[960px]:mt-6 min-[960px]:max-w-[440px] min-[960px]:rounded-3xl min-[960px]:bg-card min-[960px]:p-10">
-      <h1 className="text-[24px] font-bold">학생에게 보여 주세요</h1>
-      <p className="mt-2 text-[16px] text-ink2">폰 카메라로 찍으면 도장이 찍혀요.</p>
-      <div className="mx-auto mt-6 w-fit rounded-3xl bg-white p-5 min-[960px]:ring-1 min-[960px]:ring-line">
-        <QRCodeSVG value={stampUrl(store)} size={232} level="M" title={`${store.name} 도장 QR`} />
-      </div>
-      <p className="mt-6 text-[15px] text-ink2">QR이 안 찍히면 이 코드를 불러 주세요</p>
-      <p className="mt-1 text-[44px] leading-none font-bold tracking-[0.2em]">{store.stampCode}</p>
-    </div>
   )
 }

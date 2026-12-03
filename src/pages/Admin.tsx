@@ -16,7 +16,6 @@ import {
   type Finding,
   type FindingState,
 } from "@/lib/state"
-import { stampUrl } from "@/pages/Owner"
 import { Analytics01Icon, QrCodeIcon, Search01Icon } from "@hugeicons/core-free-icons"
 
 import { Btn, Card, SectionTitle, Shell, cx, dateTime, fieldClass, toast } from "@/ui"
@@ -300,31 +299,25 @@ function FindingCard({ finding, storeName }: { finding: Finding; storeName?: str
 // ───────── QR·도구 ─────────
 
 export function AdminTools() {
-  const stores = useStores()
   const local = /^(localhost|127\.|192\.168\.|10\.)/.test(window.location.hostname)
 
   return (
     <div className="px-5 pt-6">
       <div className="no-print">
-        <SectionTitle>매장에 놓을 QR</SectionTitle>
+        <SectionTitle>공통 QR</SectionTitle>
+        <p className="mb-3 text-[14px] leading-relaxed text-ink2">어느 가게에 놓아도 같은 QR이에요. 찍으면 한신꿈길 첫 화면으로 와요.</p>
         {local && (
           <p className="mb-3 rounded-2xl bg-sun/25 px-4 py-3 text-[14px] leading-relaxed">
-            지금 주소({window.location.host})는 밖에서 열리지 않습니다. 매장에 놓을 QR은 배포한 주소에서 인쇄하세요.
+            지금 주소({window.location.host})는 밖에서 열리지 않습니다. QR은 배포한 주소에서 인쇄하세요.
           </p>
         )}
         <Btn onClick={() => window.print()}>인쇄하기</Btn>
       </div>
 
-      <ul className="mt-5 grid grid-cols-2 gap-3 min-[960px]:grid-cols-3 print:grid-cols-2">
-        {stores.map((store) => (
-          <li key={store.id} className="flex break-inside-avoid flex-col items-center rounded-3xl bg-white p-4 text-center ring-1 ring-line">
-            <p className="text-[12px] font-semibold text-leaf">한신꿈길 도장</p>
-            <p className="text-[18px] font-bold">{store.name}</p>
-            <QRCodeSVG value={stampUrl(store)} size={128} level="M" className="mt-2" title={`${store.name} 도장 QR`} />
-            <p className="mt-2 text-[20px] font-bold tracking-[0.2em]">{store.stampCode}</p>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-5 flex w-fit break-inside-avoid flex-col items-center rounded-3xl bg-white p-6 text-center ring-1 ring-line">
+        <p className="text-[18px] font-bold">한신꿈길</p>
+        <QRCodeSVG value={`${window.location.origin}${window.location.pathname}`} size={200} level="M" className="mt-3" title="한신꿈길 QR" />
+      </div>
 
       <div className="no-print mt-10">
         <SectionTitle>시험 기록 지우기</SectionTitle>

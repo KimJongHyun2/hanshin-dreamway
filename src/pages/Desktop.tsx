@@ -40,7 +40,7 @@ import { useRecommendation } from "@/lib/recommend"
 import { useWeather } from "@/lib/weather"
 import { HeroSlides } from "@/pages/HeroSlides"
 import { MenuBook } from "@/pages/MenuBook"
-import { levelOf, stageOf } from "@/pages/Kuo"
+import { levelOf, shownStage, stageFromParam } from "@/pages/Kuo"
 import { Reviews, reviewCount } from "@/pages/Reviews"
 import { StoreMap } from "@/pages/StoreMap"
 import { useReviews } from "@/lib/reviews"
@@ -319,8 +319,7 @@ function KuoPreview() {
   const wear = useRef(kuo.wear)
   wear.current = kuo.wear
   const stageParam = params.get("stage")
-  const growth = stageParam === "1" || stageParam === "2" || stageParam === "3"
-    ? Number(stageParam) as 1 | 2 | 3 : stageOf(levelOf(kuo.fed.length).level)
+  const growth = stageFromParam(stageParam) ?? shownStage(kuo.fed.length, kuo.wear)
   const liveGrowth = useRef(growth)
   liveGrowth.current = growth
 
@@ -648,6 +647,9 @@ export function DesktopStore() {
             )}
           >
             {name}
+            {key === "reviews" && count && count !== "0" && (
+              <span className="ml-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-(--accent) px-1 align-[2px] text-[11px] font-bold text-white">{count}</span>
+            )}
           </button>
         ))}
       </div>
@@ -827,7 +829,7 @@ export function DesktopStore() {
             <span className="min-w-0 flex-1">
               {stamp
                 ? `${dateOnly.format(stamp.at)}에 도장을 찍었어요`
-                : "가게에 놓인 QR을 폰 카메라로 찍으면 가게 이야기가 나오고, 끝까지 읽으면 도장이 찍혀요."}
+                : "먹고 리뷰를 올릴 때마다 도장이 찍혀요."}
             </span>
           </div>
           <small className="mt-4 block text-center text-[11px] text-ink3">영업정보와 혜택 조건은 방문 전 확인해 주세요.</small>

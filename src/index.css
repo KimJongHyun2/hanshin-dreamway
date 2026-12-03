@@ -33,6 +33,73 @@
   /* 메뉴북의 책장이 책등을 축으로 넘어간다. forward = 다음 쪽으로, backward = 이전 쪽으로 */
   --animate-turn-forward: turn-forward 0.6s ease-in-out both;
   --animate-turn-backward: turn-backward 0.6s ease-in-out both;
+  /* 쿠오 뽑기: 기계 흔들기 → 구슬이 떨어져 통통 → 펑 → 굿즈 */
+  --animate-gacha-shake: gacha-shake 0.7s ease-in-out both;
+  --animate-gacha-drop: gacha-drop 1s ease-in both;
+  --animate-gacha-pop: gacha-pop 0.45s ease-out both;
+  --animate-gacha-float: gacha-float 2.4s ease-in-out infinite;
+
+  @keyframes gacha-shake {
+    0%,
+    100% {
+      rotate: 0deg;
+    }
+    15%,
+    55% {
+      rotate: -6deg;
+    }
+    35%,
+    75% {
+      rotate: 6deg;
+    }
+  }
+  @keyframes gacha-drop {
+    0% {
+      translate: 0 -40px;
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    40% {
+      translate: 0 0;
+      animation-timing-function: ease-out;
+    }
+    60% {
+      translate: 0 -26px;
+      animation-timing-function: ease-in;
+    }
+    78% {
+      translate: 0 0;
+      animation-timing-function: ease-out;
+    }
+    89% {
+      translate: 0 -9px;
+      animation-timing-function: ease-in;
+    }
+    100% {
+      translate: 0 0;
+    }
+  }
+  @keyframes gacha-pop {
+    0% {
+      scale: 0.4;
+      opacity: 1;
+    }
+    100% {
+      scale: 2.4;
+      opacity: 0;
+    }
+  }
+  @keyframes gacha-float {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -6px;
+    }
+  }
 
   @keyframes turn-forward {
     from {
