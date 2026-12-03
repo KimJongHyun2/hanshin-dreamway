@@ -1,5 +1,5 @@
 // 교수님 웹(hanshin-dreamway.sonicdutchcoffee.chatgpt.site)에 올라온 매장 정보를 그대로 옮긴 것입니다.
-// 2026-11-28에 가져왔습니다. 메뉴가 있는 매장: 장금이네 순대국, 태리로제, 유신이네, 나누리, 양산골, 내가 찜한 닭
+// 2026-12-03에 가져왔습니다. 메뉴가 있는 매장: 장금이네 순대국, 태리로제, 유신이네, 나누리, 양산골, 내가 찜한 닭
 // 손으로 고치지 마세요. 교수님 웹이 바뀌면 npm run sync 로 다시 가져옵니다.
 
 import type { Store } from "./stores"
@@ -1847,7 +1847,92 @@ export const FROM_WEB: Record<string, Partial<Store>> = {
         "group": "음료",
         "name": "음료수",
         "price": 2500,
-        "image": "images/menus/yangsan/soft-drink-20261125.webp"
+        "image": "images/menus/yangsan/soft-drink-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "복분자주",
+        "price": 15000,
+        "image": "images/menus/yangsan/bokbunja-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "뽕주",
+        "price": 8000,
+        "image": "images/menus/yangsan/ppongju-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "죽통주",
+        "price": 8000,
+        "image": "images/menus/yangsan/juktongju-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "청하",
+        "price": 6000,
+        "image": "images/menus/yangsan/cheongha-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "한라산",
+        "price": 6000,
+        "image": "images/menus/yangsan/hallasan-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "병맥주",
+        "price": 5000,
+        "image": "images/menus/yangsan/bottled-beer-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "매화수",
+        "price": 6000,
+        "image": "images/menus/yangsan/maehwasu-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "소주",
+        "price": 5000,
+        "image": "images/menus/yangsan/soju-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "막걸리 (한잔)",
+        "price": 2000,
+        "image": "images/menus/yangsan/makgeolli-jar-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "막걸리 (반되)",
+        "price": 4000,
+        "image": "images/menus/yangsan/makgeolli-jar-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "막걸리 (한되)",
+        "price": 7000,
+        "image": "images/menus/yangsan/makgeolli-jar-20261202.webp",
+        "imageIsAi": true
+      },
+      {
+        "group": "주류",
+        "name": "막걸리 (큰되)",
+        "price": 9000,
+        "image": "images/menus/yangsan/makgeolli-jar-20261202.webp",
+        "imageIsAi": true
       }
     ]
   },
@@ -1855,9 +1940,9 @@ export const FROM_WEB: Record<string, Partial<Store>> = {
     "name": "내가 찜한 닭",
     "category": "닭요리",
     "color": "#CA633A",
-    "logo": "images/logos/jjimdak-20261119-transparent.webp",
+    "logo": "images/logos/jjimdak-2014-20261202-transparent.webp",
     "tagline": "오늘 함께 먹고 싶은 닭요리",
-    "story": "한신대 앞, 정성이 담긴 따뜻한 한 끼 ‘내가찜한닭’\n\n한신대학교 앞, 맛있는 찜닭 한 그릇에 따뜻한 마음까지 담아내는 작은 찜닭집 ‘내가찜한닭’.\n친근한 사장님이 홀로 운영하는 아담한 가게지만, 음식에 담긴 정성과 맛만큼은 결코 작지 않습니다.\n\n메뉴는 단출하지만, 그만큼 한 그릇 한 그릇에 깊은 맛과 정성을 담아냅니다.\n\n대표 메뉴인 안동찜닭은 짭조름한 간장 양념과 은은한 달콤함이 조화롭게 어우러져 남녀노소 누구나 부담 없이 즐길 수 있습니다. 고추장찜닭은 기분 좋은 매콤함으로 입맛을 돋우고, 지친 하루의 스트레스까지 날려줍니다.\n\n특히 화학조미료를 사용하지 않고 조리하며, 순살 메뉴에는 오직 부드러운 닭다리살만 사용하는 것이 이곳의 특별한 고집입니다.\n취향에 따라 매운맛을 조절할 수 있고, 모든 메뉴는 포장과 배달도 가능해 언제 어디서든 맛있는 찜닭을 즐길 수 있습니다.\n\n수업을 마치고 든든한 한 끼가 생각나는 날, 친구들과 맛있는 음식을 나누고 싶은 날.\n\n사장님의 따뜻한 인사와 정성이 담긴 찜닭 한 그릇이 기다리는 곳, ‘내가찜한닭’에서 오늘의 허기를 행복으로 채워보세요.\n\n“한 그릇의 찜닭에 정성을 담고, 따뜻한 한 끼에 마음을 더합니다.”\n\n내가 찜한 닭 | Since 2022",
+    "story": "한신대 앞, 정성이 담긴 따뜻한 한 끼 ‘내가찜한닭’\n\n한신대학교 앞, 맛있는 찜닭 한 그릇에 따뜻한 마음까지 담아내는 작은 찜닭집 ‘내가찜한닭’.\n친근한 사장님이 홀로 운영하는 아담한 가게지만, 음식에 담긴 정성과 맛만큼은 결코 작지 않습니다.\n\n메뉴는 단출하지만, 그만큼 한 그릇 한 그릇에 깊은 맛과 정성을 담아냅니다.\n\n대표 메뉴인 안동찜닭은 짭조름한 간장 양념과 은은한 달콤함이 조화롭게 어우러져 남녀노소 누구나 부담 없이 즐길 수 있습니다. 고추장찜닭은 기분 좋은 매콤함으로 입맛을 돋우고, 지친 하루의 스트레스까지 날려줍니다.\n\n특히 화학조미료를 사용하지 않고 조리하며, 순살 메뉴에는 오직 부드러운 닭다리살만 사용하는 것이 이곳의 특별한 고집입니다.\n취향에 따라 매운맛을 조절할 수 있고, 모든 메뉴는 포장과 배달도 가능해 언제 어디서든 맛있는 찜닭을 즐길 수 있습니다.\n\n수업을 마치고 든든한 한 끼가 생각나는 날, 친구들과 맛있는 음식을 나누고 싶은 날.\n\n사장님의 따뜻한 인사와 정성이 담긴 찜닭 한 그릇이 기다리는 곳, ‘내가찜한닭’에서 오늘의 허기를 행복으로 채워보세요.\n\n“한 그릇의 찜닭에 정성을 담고, 따뜻한 한 끼에 마음을 더합니다.”\n\n내가 찜한 닭 | Since 2014",
     "storyImage": "images/stores/jjimdak-intro.webp",
     "address": "경기 오산시 양산로 347, 1층",
     "phone": "031-372-2356",
