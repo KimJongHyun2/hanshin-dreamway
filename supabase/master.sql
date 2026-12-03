@@ -66,6 +66,29 @@ begin
 end
 $$;
 
+-- 쿠오 레벨 내리기: 마스터만. 먹이 기록을 최근 것부터 지워 p_keep개만 남긴다
+create or replace function public.kuo_shrink(p_keep int)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null or not exists (select 1 from public.masters where user_id = uid) then
+    return false;
+  end if;
+  delete from public.kuo_fed
+  where user_id = uid
+    and id not in (select id from public.kuo_fed where user_id = uid order by at, id limit greatest(p_keep, 0));
+  return true;
+end
+$$;
+
+revoke all on function public.kuo_shrink(int) from public, anon;
+grant execute on function public.kuo_shrink(int) to authenticated;
+
 -- 콜라 쿠폰: 마스터는 도장 수와 상관없이 쓸 수 있다 (한 가게에 한 번은 그대로)
 create or replace function public.use_coupon(p_store text, p_kind text)
 returns text

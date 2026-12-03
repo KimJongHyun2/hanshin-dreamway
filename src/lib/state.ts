@@ -466,6 +466,17 @@ export function feedKuo(storeId: string) {
   })
 }
 
+/** 마스터 계정만: 먹이 기록을 최근 것부터 지워 keep개만 남긴다 (레벨 내리기 시연용) */
+export function shrinkKuo(keep: number) {
+  if (!account.master || keep >= state.kuo.fed.length) return
+  update((s) => ({ ...s, kuo: { ...s.kuo, fed: s.kuo.fed.slice(0, keep) } }))
+  const userId = account.userId
+  if (!supabase || !userId) return
+  void supabase.rpc("kuo_shrink", { p_keep: keep }).then(({ data, error }) => {
+    if (error || data !== true) void loadMine(userId)
+  })
+}
+
 export function wearKuo(slot: keyof KuoWear, itemId: string | null) {
   update((s) => ({ ...s, kuo: { ...s.kuo, wear: { ...s.kuo.wear, [slot]: itemId ?? undefined } } }))
   pushProfile({ wear: state.kuo.wear })

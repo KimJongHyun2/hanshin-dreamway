@@ -6,7 +6,7 @@ import { STORES } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { feedKuo, firstStamps, joinDreamway, kuoFoods, useAccount, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
+import { feedKuo, firstStamps, joinDreamway, kuoFoods, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
 // ───────── 쿠오 키우기 ─────────
@@ -279,9 +279,17 @@ export function StudentKuo() {
           <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-wash">
             <div className="h-full rounded-full bg-[#7c5cd6] transition-[width] duration-500" style={{ width: `${percent}%` }} />
           </div>
-          <p className="mt-1.5 text-[12px] text-ink3">
-            {next ? `먹이 ${next.at - activeKuo.fed.length}개를 더 주면 레벨 ${level + 1}` : "다 자랐어요"}
-          </p>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-[12px] text-ink3">
+              {next ? `먹이 ${next.at - activeKuo.fed.length}개를 더 주면 레벨 ${level + 1}` : "다 자랐어요"}
+            </p>
+            {/* 마스터 계정만: 한 레벨 내리기 (시연용) */}
+            {master && !adminTest && level > 1 && (
+              <button type="button" className="shrink-0 text-[12px] font-semibold text-[#5b3fa6] underline" onClick={() => shrinkKuo(LEVELS[level - 2].at)}>
+                레벨 내리기
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
