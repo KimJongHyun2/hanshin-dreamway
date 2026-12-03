@@ -10,7 +10,9 @@ import { supabase } from "@/lib/supabase"
 const BUCKET = "review-media"
 
 // 글은 공백 빼고 bodyMin자 이상, 전체 body자 이하 (서버도 같은 값으로 막는다: reviews-rules.sql)
-export const REVIEW_LIMITS = { nick: 10, bodyMin: 20, body: 300, files: 5, imageMb: 5, videoMb: 30, totalMb: 50 }
+export const REVIEW_LIMITS = { nick: 10, bodyMin: 20, body: 300, files: 5, imageMb: 30, videoMb: 30, totalMb: 50 }
+/** 사진은 올리기 전에 긴 쪽을 이만큼(px)으로 줄여 JPEG로 바꾼다 */
+const PHOTO_SIDE = 1600
 
 /** 최소 글자 수를 셀 때 쓰는 길이. 공백은 세지 않는다 */
 export const bodyLength = (body: string) => [...body.replace(/\s/g, "")].length
@@ -44,8 +46,28 @@ export function checkFiles(files: File[], kept: number): string | null {
     if (type.kind === "image" && f.size > mb(REVIEW_LIMITS.imageMb)) return `사진은 한 장에 ${REVIEW_LIMITS.imageMb}MB까지 올릴 수 있어요`
     if (type.kind === "video" && f.size > mb(REVIEW_LIMITS.videoMb)) return `동영상은 하나에 ${REVIEW_LIMITS.videoMb}MB까지 올릴 수 있어요`
   }
-  if (files.reduce((sum, f) => sum + f.size, 0) > mb(REVIEW_LIMITS.totalMb)) return `한 번에 ${REVIEW_LIMITS.totalMb}MB까지 올릴 수 있어요`
+  // 사진은 줄여서 올리니 동영상만 합계를 센다
+  if (files.filter((f) => TYPES[f.type]?.kind === "video").reduce((sum, f) => sum + f.size, 0) > mb(REVIEW_LIMITS.totalMb)) return `한 번에 ${REVIEW_LIMITS.totalMb}MB까지 올릴 수 있어요`
   return null
+}
+
+/** 사진을 긴 쪽 PHOTO_SIDE px JPEG로 줄인다. 이미 작거나 줄이지 못하면 그대로 */
+async function shrinkPhoto(file: File): Promise<File> {
+  try {
+    const img = await createImageBitmap(file, { imageOrientation: "from-image" })
+    const scale = Math.min(1, PHOTO_SIDE / Math.max(img.width, img.height))
+    if (scale === 1 && file.size < 1024 * 1024) return file
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.round(img.width * scale)
+    canvas.height = Math.round(img.height * scale)
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height)
+    img.close()
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85))
+    if (!blob || blob.size >= file.size) return file
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" })
+  } catch {
+    return file
+  }
 }
 
 /** reviews가 null이면 아직 불러오는 중이다. */
@@ -92,7 +114,8 @@ export function useReviews(storeId: string) {
     const added: { path: string; kind: "image" | "video" }[] = []
     const undo = () => (added.length ? store.remove(added.map((m) => m.path)) : null)
 
-    for (const file of files) {
+    for (const picked of files) {
+      const file = TYPES[picked.type]?.kind === "image" ? await shrinkPhoto(picked) : picked
       const type = TYPES[file.type]
       if (!type) return "bad-media"
       const path = `${userId}/${storeId}/${crypto.randomUUID()}.${type.ext}`

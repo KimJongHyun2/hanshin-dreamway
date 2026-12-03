@@ -175,7 +175,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
           )}
 
           <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink3">
-            사진·동영상 합계 {REVIEW_LIMITS.files}개 · 사진 {REVIEW_LIMITS.imageMb}MB / 동영상 {REVIEW_LIMITS.videoMb}MB · 전체 {REVIEW_LIMITS.totalMb}MB 이내
+            사진·동영상 합계 {REVIEW_LIMITS.files}개 · 하나에 {REVIEW_LIMITS.videoMb}MB 이내
             <br />
             사진 JPG·PNG·WebP / 동영상 MP4·MOV·WebM
           </p>
