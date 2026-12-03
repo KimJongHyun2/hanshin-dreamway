@@ -6,7 +6,7 @@ import { STORES } from "@/data/stores"
 import type { KuoStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { feedKuo, firstStamps, joinDreamway, kuoFoods, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
+import { feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type Stamp } from "@/lib/state"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
 // ───────── 쿠오 키우기 ─────────
@@ -82,6 +82,7 @@ export function StudentKuo() {
   const { stamps, kuo, member, reviewed } = useAppState()
   const { master } = useAccount()
   const [nick, setNick] = useState("")
+  const [naming, setNaming] = useState<string | null>(null)
   const [panel, setPanel] = useState<"feed" | "wear" | "map">("feed")
 
   const box = useRef<HTMLDivElement>(null)
@@ -224,8 +225,35 @@ export function StudentKuo() {
         </div>
 
         <div className="px-5 pb-5 text-center">
-          <p className="text-[24px] font-bold">{member ? `${member.nick}의 쿠오` : "쿠오"}</p>
-          <p className="mt-0.5 text-[12px] text-ink3">끌어서 돌려 볼 수 있어요</p>
+          {naming != null ? (
+            <form
+              className="mx-auto flex max-w-[280px] gap-2"
+              onSubmit={(e) => { e.preventDefault(); nameKuo(naming); setNaming(null) }}
+            >
+              <input
+                value={naming}
+                onChange={(e) => setNaming(e.target.value)}
+                maxLength={10}
+                autoFocus
+                autoComplete="off"
+                aria-label="쿠오 이름"
+                placeholder="쿠오 이름"
+                className={cx(fieldClass, "min-w-0 flex-1 text-ink")}
+              />
+              <Btn type="submit" tone="ink" size="sm">저장</Btn>
+            </form>
+          ) : (
+            <p className="truncate text-[24px] font-bold">{kuo.wear.name ?? (member ? `${member.nick}의 쿠오` : "쿠오")}</p>
+          )}
+          <p className="mt-0.5 text-[12px] text-ink3">
+            끌어서 돌려 볼 수 있어요
+            {naming == null && !adminTest && (
+              <>
+                {" · "}
+                <button type="button" className="font-semibold text-[#5b3fa6] underline" onClick={() => setNaming(kuo.wear.name ?? "")}>이름 짓기</button>
+              </>
+            )}
+          </p>
           <div className="mt-3 flex justify-center gap-2">
             <Btn tone="line" size="sm" disabled={no3d} aria-pressed={walking} onClick={() => setWalking((value) => !value)}>{walking ? "멈추기" : "산책시키기"}</Btn>
             <Btn tone="line" size="sm" disabled={no3d} onClick={() => stage.current?.cheer()}>깡총!</Btn>

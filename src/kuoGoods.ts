@@ -519,7 +519,8 @@ export function buildGoods(head: THREE.Group, root: THREE.Group, shape: SoftShap
   }
 
   const setWear = (wear: KuoWear) => {
-    const on = new Set(Object.values(wear))
+    // 이름이 꾸미기 id와 같아도 입혀지지 않게 이름은 뺀다
+    const on = new Set(Object.values({ ...wear, name: undefined }))
     for (const [id, list] of Object.entries(items)) for (const o of list) o.visible = on.has(id)
   }
   setWear({})

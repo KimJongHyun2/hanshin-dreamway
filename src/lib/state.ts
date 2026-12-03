@@ -482,6 +482,13 @@ export function wearKuo(slot: keyof KuoWear, itemId: string | null) {
   pushProfile({ wear: state.kuo.wear })
 }
 
+/** 쿠오 이름 짓기. 꾸미기 기록(wear)에 같이 저장한다. 빈 값이면 이름을 지운다 */
+export function nameKuo(name: string) {
+  const clean = name.trim().slice(0, 10) || undefined
+  update((s) => ({ ...s, kuo: { ...s.kuo, wear: { ...s.kuo.wear, name: clean } } }))
+  pushProfile({ wear: state.kuo.wear })
+}
+
 /** 리뷰를 쓰거나 지웠을 때 내가 리뷰를 쓴 가게 목록을 고친다 */
 export function setReviewed(storeId: string, on: boolean) {
   update((s) => {
