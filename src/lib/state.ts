@@ -54,6 +54,8 @@ type State = {
   kuo: { fed: { storeId: string; at: number }[]; wear: KuoWear }
   /** 내가 리뷰를 쓴 가게. 쿠오 꾸미기(첫 리뷰 선물)에 쓴다 */
   reviewed: string[]
+  /** 출석한 날 (YYYY-MM-DD, 서울 기준). 들어올 때마다 오늘이 찍힌다 (supabase/attend.sql) */
+  attend: string[]
 }
 
 /** 예전에는 목도리를 몸 칸에 입었다. 그 기록은 목 칸으로 옮겨 읽는다 */
@@ -87,6 +89,7 @@ const SEED: State = {
   member: null,
   kuo: { fed: [], wear: {} },
   reviewed: [],
+  attend: [],
 }
 
 function read(): State {
@@ -94,7 +97,7 @@ function read(): State {
     const raw = localStorage.getItem(KEY)
     if (!raw) return SEED
     const saved = JSON.parse(raw) as Partial<State>
-    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: fixWear(saved.kuo?.wear) }, reviewed: saved.reviewed ?? [] }
+    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: fixWear(saved.kuo?.wear) }, reviewed: saved.reviewed ?? [], attend: saved.attend ?? [] }
   } catch {
     return SEED
   }
@@ -180,13 +183,14 @@ const BACK = "dreamway:back"
 /** 서버에서 내 회원 정보, 도장, 쿠오 기록을 가져와 화면에 쓰는 값을 바꾼다. */
 async function loadMine(userId: string) {
   if (!supabase) return
-  const [profile, stamps, fed, admin, coupons, reviewed] = await Promise.all([
+  const [profile, stamps, fed, admin, coupons, reviewed, attend] = await Promise.all([
     supabase.from("profiles").select("nick, email, phone, notify, wear, favorites, created_at").eq("id", userId).maybeSingle(),
     supabase.from("stamps").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.from("kuo_fed").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.rpc("my_role"),
     supabase.from("coupon_uses").select("store_id, kind, at, item").eq("user_id", userId),
     supabase.rpc("my_reviewed"),
+    supabase.rpc("check_in"),
   ])
   if (account.userId !== userId) return
   if (profile.error || stamps.error || fed.error) {
@@ -216,6 +220,8 @@ async function loadMine(userId: string) {
     kuo: { fed: rows(fed.data), wear: fixWear(p?.wear) },
     // reviews-rules.sql을 아직 실행하지 않았으면 빈 채로 둔다
     reviewed: ((reviewed.data ?? []) as unknown[]).map(String),
+    // attend.sql을 아직 실행하지 않았으면 빈 채로 둔다
+    attend: ((attend.data ?? []) as unknown[]).map(String),
     favorites,
   }))
   if (p && favorites.length !== saved.length) pushProfile({ favorites })
@@ -251,7 +257,7 @@ if (supabase) {
     if (!user) {
       account = { ready: true, failed: false, userId: null, email: null }
       // 로그인하지 않은 기기에는 도장과 쿠오 기록을 남겨 두지 않는다. 관심 매장은 로그인 없이도 쓰므로 둔다.
-      update((s) => ({ ...s, stamps: [], coupons: [], member: null, kuo: { fed: [], wear: {} }, reviewed: [] }))
+      update((s) => ({ ...s, stamps: [], coupons: [], member: null, kuo: { fed: [], wear: {} }, reviewed: [], attend: [] }))
       return
     }
     if (back != null) entering = true
@@ -325,10 +331,10 @@ export function signOut() {
   void supabase?.auth.signOut()
 }
 
-/** 닉네임·이메일·전화번호를 저장한다. 처음 저장하는 것이 가입이고, 가입 선물로 과잠을 받아 바로 입는다. */
+/** 닉네임·이메일·전화번호를 저장한다. 처음 저장하는 것이 가입이다. */
 export async function saveProfile(input: { nick: string; email: string; phone: string; notify: boolean }): Promise<boolean> {
   if (!supabase || !account.userId) return false
-  const wear = state.member ? state.kuo.wear : { ...state.kuo.wear, body: "jacket" }
+  const wear = state.kuo.wear
   // 나중에 문자를 보낼 때 바로 쓸 수 있게 숫자만 남긴다
   const phone = input.phone.replace(/\D/g, "")
   const row: Record<string, unknown> = { id: account.userId, nick: input.nick, email: input.email || null, phone: phone || null, notify: input.notify, wear, favorites: state.favorites }
@@ -465,10 +471,10 @@ export function refreshMine() {
 
 // ───────── 가입 ─────────
 
-/** 가입 선물로 과잠을 받아 바로 입는다. */
+/** 가입 (과잠은 알이 부화할 때 받는다) */
 export function joinDreamway(nick: string) {
   if (state.member) return
-  update((s) => ({ ...s, member: { nick, at: Date.now() }, kuo: { ...s.kuo, wear: { ...s.kuo.wear, body: "jacket" } } }))
+  update((s) => ({ ...s, member: { nick, at: Date.now() } }))
 }
 
 // ───────── 쿠오 키우기 ─────────

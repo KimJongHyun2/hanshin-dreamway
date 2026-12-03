@@ -185,7 +185,7 @@ function LoginForm() {
       if (problem) toast(problem)
     } else {
       const result = await signUpEmail(email.trim(), password, { nick: nick.trim(), phone, notify })
-      if (result === "in") toast("가입 선물로 과잠을 받았어요")
+      if (result === "in") toast("가입했어요")
       else if (result === "confirm") toast("확인 메일을 보냈어요. 메일의 링크를 눌러 주세요")
       else toast(result)
     }
@@ -312,7 +312,7 @@ function ProfileForm() {
     setBusy(true)
     const ok = await saveProfile({ nick: nick.trim(), phone, email: email.trim(), notify })
     setBusy(false)
-    toast(!ok ? "저장하지 못했어요. 잠시 뒤에 다시 해 주세요" : first ? "가입 선물로 과잠을 받았어요" : "저장했어요")
+    toast(!ok ? "저장하지 못했어요. 잠시 뒤에 다시 해 주세요" : first ? "가입했어요" : "저장했어요")
   }
 
   return (

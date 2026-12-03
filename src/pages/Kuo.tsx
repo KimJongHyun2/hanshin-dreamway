@@ -6,13 +6,13 @@ import { STORES } from "@/data/stores"
 import type { KuoStage, ShownStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
+import { BOARD, feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
 import { supabase } from "@/lib/supabase"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
 // ───────── 쿠오 키우기 ─────────
 // 도장을 받을 때마다 그 가게의 먹이가 하나 생기고, 먹이를 주면 쿠오가 자란다.
-// 처음에는 맨몸이고, 꿈길에 가입하면 선물로 과잠을 받는다. 나머지 꾸미기는 도장·리뷰·성장에 따라 열린다.
+// 처음에는 알이고, 부화하면 선물로 과잠을 받는다. 나머지 꾸미기는 출석·가게 돌기·성장·뽑기로 열린다.
 //
 // 아래 숫자, 단계 이름, 꾸미기 종류는 바꿀 수 있는 값입니다. 바꿀 때는 여기만 고치면 됩니다.
 // 쿠오 모형은 kuo3d.ts, kuoModel.ts 에 있습니다.
@@ -53,39 +53,46 @@ export function stageFromParam(value: string | null): ShownStage | null {
 
 const SIZES = [[0, "알"], [1, "아기"], [2, "꼬마"], [3, "대장"]] as const
 
-/** 꾸미기가 열리는지 판단할 때 쓰는 값 */
-type Progress = { member: boolean; visited: number; stamps: Stamp[]; reviewed: number; stage: number }
+/** 꾸미기가 열리는지 판단할 때 쓰는 값. attend = 출석한 날 (YYYY-MM-DD) */
+type Progress = { visited: number; stamps: Stamp[]; attend: string[]; stage: number }
 
-/** 뽑기로만 받는 굿즈 (가게마다 도장이 하나라서 "한 가게 N번" 같은 조건은 뽑기로 옮겼다) */
+/** 뽑기로만 받는 굿즈 */
 const GACHA_ONLY = () => false
-const decemberStamp = (stamps: Stamp[]) => stamps.some((s) => new Date(s.at).getMonth() === 11)
+/** 크리스마스 이브·크리스마스에 출석 */
+const christmas = (attend: string[]) => attend.some((d) => d.endsWith("-12-24") || d.endsWith("-12-25"))
+/** 끝판왕: 가게 6곳 도장판을 모두 채움 */
+const allBoards = (stamps: Stamp[]) => STORES.every((s) => stamps.filter((x) => x.storeId === s.id).length >= BOARD)
 
 /**
  * 꾸미기 12개. slot이 같은 것은 하나만 쓸 수 있다. hint = 잠겨 있을 때 보여 줄 조건.
  * ready = 3D 모형이 있는지. 모형이 아직 없으면 "준비 중"으로 막아 둔다 (모형을 만들면 true로 바꾼다)
+ * 받는 길: 자라면서(과잠·책가방·날개), 출석(모자·선글라스·목도리), 가게 돌기(헤드폰·학사모), 크리스마스(산타), 끝판왕(왕관), 뽑기(후드티)
  */
 const ITEMS: { id: string; slot: keyof KuoWear; name: string; emoji: string; hint: string; ready: boolean; open: (p: Progress) => boolean }[] = [
-  { id: "jacket", slot: "body", name: "과잠", emoji: "🧥", hint: "가입 선물", ready: true, open: (p) => p.member },
-  { id: "cap", slot: "head", name: "모자", emoji: "🧢", hint: "첫 도장", ready: true, open: (p) => p.visited >= 1 },
-  { id: "sunglasses", slot: "face", name: "선글라스", emoji: "🕶️", hint: "첫 리뷰", ready: true, open: (p) => p.reviewed >= 1 },
-  { id: "scarf", slot: "neck", name: "목도리", emoji: "🧣", hint: "3곳 가면", ready: true, open: (p) => p.visited >= 3 },
-  { id: "headphones", slot: "head", name: "헤드폰", emoji: "🎧", hint: "도장 5개", ready: true, open: (p) => p.stamps.length >= 5 },
+  { id: "jacket", slot: "body", name: "과잠", emoji: "🧥", hint: "알이 부화하면", ready: true, open: (p) => p.stage >= 1 },
+  { id: "cap", slot: "head", name: "모자", emoji: "🧢", hint: "첫 출석", ready: true, open: (p) => p.attend.length >= 1 },
+  { id: "sunglasses", slot: "face", name: "선글라스", emoji: "🕶️", hint: "출석 3일", ready: true, open: (p) => p.attend.length >= 3 },
+  { id: "scarf", slot: "neck", name: "목도리", emoji: "🧣", hint: "출석 7일", ready: true, open: (p) => p.attend.length >= 7 },
+  { id: "headphones", slot: "head", name: "헤드폰", emoji: "🎧", hint: "가게 2곳", ready: true, open: (p) => p.visited >= 2 },
   { id: "backpack", slot: "back", name: "책가방", emoji: "🎒", hint: "꼬마 쿠오", ready: true, open: (p) => p.stage >= 2 },
-  { id: "santahat", slot: "head", name: "산타 모자", emoji: "🎅", hint: "12월 도장", ready: true, open: (p) => decemberStamp(p.stamps) },
-  { id: "santasuit", slot: "body", name: "산타 옷", emoji: "🎄", hint: "12월 도장", ready: true, open: (p) => decemberStamp(p.stamps) },
+  { id: "santahat", slot: "head", name: "산타 모자", emoji: "🎅", hint: "크리스마스 출석", ready: true, open: (p) => christmas(p.attend) },
+  { id: "santasuit", slot: "body", name: "산타 옷", emoji: "🎄", hint: "크리스마스 출석", ready: true, open: (p) => christmas(p.attend) },
   { id: "hoodie", slot: "body", name: "후드티", emoji: "👕", hint: "뽑기", ready: true, open: GACHA_ONLY },
-  { id: "crown", slot: "head", name: "왕관", emoji: "👑", hint: "뽑기", ready: true, open: GACHA_ONLY },
+  { id: "crown", slot: "head", name: "왕관", emoji: "👑", hint: "끝판왕: 도장판 모두", ready: true, open: (p) => allBoards(p.stamps) },
   { id: "gradcap", slot: "head", name: "학사모", emoji: "🎓", hint: `${STORES.length}곳 모두`, ready: true, open: (p) => p.visited >= STORES.length },
   { id: "wings", slot: "back", name: "날개", emoji: "🪽", hint: "대장 쿠오", ready: true, open: (p) => p.stage >= 3 },
 ]
 
+/** 뽑기에서 안 나오는 것 (끝판왕 선물) */
+const NOT_IN_GACHA = new Set(["crown"])
+
 /** 맵(배경) 5개를 받는 조건. 이름·하늘색·3D는 kuoThemes.ts, kuoScenery.ts */
 const MAP_OPEN: Record<KuoThemeId, { hint: string; open: (p: Progress) => boolean }> = {
   main: { hint: "처음부터", open: () => true },
-  spring: { hint: "첫 도장", open: (p) => p.visited >= 1 },
-  summer: { hint: "3곳 가면", open: (p) => p.visited >= 3 },
+  spring: { hint: "출석 7일", open: (p) => p.attend.length >= 7 },
+  summer: { hint: "가게 3곳", open: (p) => p.visited >= 3 },
   autumn: { hint: "뽑기", open: GACHA_ONLY },
-  winter: { hint: "12월 도장", open: (p) => decemberStamp(p.stamps) },
+  winter: { hint: "크리스마스 출석", open: (p) => christmas(p.attend) },
 }
 
 /** 뽑기통에 들어가는 굿즈: 꾸미기와 맵 (기본 맵은 뺀다) */
@@ -98,11 +105,11 @@ export const GOODS = [
 export const wonGoods = (coupons: CouponUse[]) => new Set(coupons.flatMap((c) => (c.kind === "gacha" && c.item ? [c.item] : [])))
 
 /** 뽑기에서 나올 수 있는 것: 아직 조건으로도 뽑기로도 안 가진 굿즈. 지금은 모두 같은 확률 */
-export function gachaPool(p: { member: boolean; stamps: Stamp[]; reviewed: number; fedCount: number; coupons: CouponUse[] }) {
-  const progress: Progress = { member: p.member, visited: firstStamps(p.stamps).size, stamps: p.stamps, reviewed: p.reviewed, stage: stageOf(levelOf(p.fedCount).level) }
+export function gachaPool(p: { stamps: Stamp[]; attend: string[]; fedCount: number; coupons: CouponUse[] }) {
+  const progress: Progress = { visited: firstStamps(p.stamps).size, stamps: p.stamps, attend: p.attend, stage: stageOf(levelOf(p.fedCount).level) }
   const won = wonGoods(p.coupons)
   const open = new Set([...ITEMS.filter((i) => i.open(progress)).map((i) => i.id), ...KUO_THEMES.filter((t) => MAP_OPEN[t.id].open(progress)).map((t) => t.id)])
-  return GOODS.filter((g) => !open.has(g.id) && !won.has(g.id)).map((g) => g.id)
+  return GOODS.filter((g) => !open.has(g.id) && !won.has(g.id) && !NOT_IN_GACHA.has(g.id)).map((g) => g.id)
 }
 
 const PANELS = ["feed", "wear", "map", "gacha", "rank"] as const
@@ -124,8 +131,8 @@ function useWide() {
 export function StudentKuo() {
   const wide = useWide()
   const stores = useStores()
-  const { stamps, kuo, member, reviewed, coupons } = useAppState()
-  const { master } = useAccount()
+  const { stamps, kuo, member, attend, coupons } = useAppState()
+  const { master, ready } = useAccount()
   const [nick, setNick] = useState("")
   const [naming, setNaming] = useState<string | null>(null)
   // 도장 수첩의 "뽑으러 가기"로 오면 ?panel=gacha
@@ -218,7 +225,7 @@ export function StudentKuo() {
   const visited = firstStamps(stamps).size
   const { level, name, next, percent } = levelOf(activeKuo.fed.length)
   const pantry = unlimited ? stores : stores.filter((s) => (foods.get(s.id) ?? 0) > 0)
-  const progress: Progress = { member: member != null, visited, stamps, reviewed: reviewed.length, stage: stageOf(level) }
+  const progress: Progress = { visited, stamps, attend, stage: stageOf(level) }
   // 마스터 계정(supabase/master.sql)은 꾸미기와 맵이 전부 열린다
   const won = wonGoods(coupons)
   const tickets = ticketsLeft(stamps, coupons, master)
@@ -227,12 +234,19 @@ export function StudentKuo() {
   const isMapOpen = (id: KuoThemeId) => adminTest || master || won.has(id) || MAP_OPEN[id].open(progress)
   const mapsOpened = KUO_THEMES.filter((t) => isMapOpen(t.id)).length
 
+  // 조건이 바뀌어 잠긴 꾸미기·맵은 벗긴다 (내 기록을 다 불러온 뒤에만)
+  useEffect(() => {
+    if (!ready || adminTest || master) return
+    for (const item of ITEMS) if (kuo.wear[item.slot] === item.id && !isOpen(item)) wearKuo(item.slot, null)
+    if (kuo.wear.theme && !isMapOpen(kuo.wear.theme as KuoThemeId)) wearKuo("theme", null)
+  })
+
   const join = (e: FormEvent) => {
     e.preventDefault()
     if (!nick.trim()) return
     joinDreamway(nick.trim())
     stage.current?.cheer()
-    toast("가입 선물로 과잠을 받았어요")
+    toast("가입했어요")
   }
   const lastFed = stores.find((s) => s.id === activeKuo.fed[activeKuo.fed.length - 1]?.storeId)
 
@@ -249,8 +263,13 @@ export function StudentKuo() {
       wearKuo("size", nextSize >= afterShown ? null : String(nextSize))
       afterShown = nextSize as ShownStage
     }
+    // 부화 선물: 과잠을 바로 입는다
+    const hatched = levelOf(activeKuo.fed.length).level === 0 && after.level > 0
+    if (hatched && !adminTest && !kuo.wear.body) wearKuo("body", "jacket")
     toast(
-      growth === 0 && afterShown > 0
+      hatched
+        ? "알이 부화했어요! 선물로 과잠을 받았어요"
+        : growth === 0 && afterShown > 0
         ? "알이 부화했어요! 아기 쿠오가 태어났어요"
         : afterShown > growth
           ? `${LEVELS[afterShown].name}가 됐어요`
@@ -369,11 +388,11 @@ export function StudentKuo() {
         </div>
       </div>
 
-      {/* 가입하면 과잠을 선물로 받는다 */}
+      {/* 가입 안내 */}
       {!member && !adminTest && (
         <form onSubmit={join} className="mt-3 rounded-3xl bg-[#4b2e91] p-5 text-white">
-          <p className="text-[18px] font-bold">꿈길에 가입하면 과잠을 드려요</p>
-          <p className="mt-1 text-[14px] text-white/75">닉네임만 정하면 끝이에요. 쿠오가 바로 과잠을 입어요.</p>
+          <p className="text-[18px] font-bold">꿈길에 가입하고 쿠오를 키워요</p>
+          <p className="mt-1 text-[14px] text-white/75">닉네임만 정하면 끝이에요. 알이 부화하면 과잠을 드려요.</p>
           <div className="mt-4 flex gap-2">
             <input
               value={nick}
@@ -754,7 +773,7 @@ type GachaPhase = "idle" | "shake" | "drop" | "pop" | "done"
 const GACHA_STEPS: [GachaPhase, number][] = [["shake", 700], ["drop", 1300], ["pop", 450]]
 
 function KuoGacha() {
-  const { coupons, member, stamps, reviewed, kuo } = useAppState()
+  const { coupons, stamps, attend, kuo } = useAppState()
   const { master } = useAccount()
   const tickets = ticketsLeft(stamps, coupons, master)
   const [phase, setPhase] = useState<GachaPhase>("idle")
@@ -766,7 +785,7 @@ function KuoGacha() {
 
   const draw = async () => {
     // 모든 굿즈가 같은 확률로 나온다. 이미 가진 것이 나오면 꽝 (마스터는 다 가지고 있어 늘 꽝)
-    const fresh = new Set(gachaPool({ member: member != null, stamps, reviewed: reviewed.length, fedCount: kuo.fed.length, coupons }))
+    const fresh = new Set(gachaPool({ stamps, attend, fedCount: kuo.fed.length, coupons }))
     const pool = GOODS.map((g) => g.id)
     // 움직임과 서버 저장을 같이 시작하고, 둘 다 끝나면 결과를 보여 준다
     setPhase("shake")
