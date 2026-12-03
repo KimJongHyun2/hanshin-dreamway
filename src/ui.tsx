@@ -178,10 +178,13 @@ export function Seal({
   size = 72,
   animate,
   logo,
+  lit,
 }: {
   name?: string
   logo?: string
   at?: number
+  /** 도장이 없어도 칼라로 보여 준다 (도장 수첩에서 고른 가게) */
+  lit?: boolean
   index?: number
   size?: number
   animate?: boolean
@@ -195,7 +198,7 @@ export function Seal({
             at != null ? "bg-card ring-2 ring-leaf" : "bg-wash ring-1 ring-line",
           )}
         >
-          <img src={logo} alt="" draggable={false} className={cx("size-[86%] object-contain", at == null && "opacity-25 grayscale")} />
+          <img src={logo} alt="" draggable={false} className={cx("size-[86%] object-contain", at == null && !lit && "opacity-25 grayscale")} />
         </div>
         {at != null && (
           <p

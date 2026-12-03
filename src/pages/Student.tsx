@@ -710,7 +710,7 @@ export function StudentBook() {
                   aria-expanded={open === store.id}
                   className={cx("relative flex w-full flex-col items-center gap-2 rounded-2xl py-1", open === store.id && "bg-wash")}
                 >
-                  <Seal name={store.name} at={n > 0 ? stamps.find((x) => x.storeId === store.id)?.at : undefined} index={i + 1} size={72} logo={store.logo} />
+                  <Seal name={store.name} at={n > 0 ? stamps.find((x) => x.storeId === store.id)?.at : undefined} index={i + 1} size={72} logo={store.logo} lit={open === store.id} />
                   {colaReady(store.id, stamps, coupons, master) && (
                     <span aria-label="음료 받을 수 있음" className="absolute top-0 right-3 grid size-6 place-items-center rounded-full bg-card text-[13px] ring-2 ring-leaf">🥤</span>
                   )}
