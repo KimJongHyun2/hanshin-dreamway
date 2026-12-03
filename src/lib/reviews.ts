@@ -20,50 +20,57 @@ const TYPES: Record<string, { kind: "image" | "video"; ext: string }> = {
   "image/jpeg": { kind: "image", ext: "jpg" },
   "image/png": { kind: "image", ext: "png" },
   "image/webp": { kind: "image", ext: "webp" },
+  // 아이폰 사진. 올리기 전에 JPG로 바꾼다
+  "image/heic": { kind: "image", ext: "heic" },
+  "image/heif": { kind: "image", ext: "heif" },
   "video/mp4": { kind: "video", ext: "mp4" },
   "video/quicktime": { kind: "video", ext: "mov" },
   "video/webm": { kind: "video", ext: "webm" },
 }
-export const REVIEW_ACCEPT = Object.keys(TYPES).join(",")
+export const REVIEW_ACCEPT = [...Object.keys(TYPES), ".heic", ".heif"].join(",")
+const isHeic = (f: File) => /^image\/hei[cf]$/.test(f.type) || (!f.type && /\.hei[cf]$/i.test(f.name))
+/** 파일 종류. HEIC는 브라우저가 종류를 비워 줄 때가 있어 이름으로도 본다 */
+const typeOf = (f: File) => TYPES[isHeic(f) ? "image/heic" : f.type]
 
 /** path = 저장소 안의 경로, url = 화면에 보여 줄 주소 */
 export type Media = { path: string; kind: "image" | "video"; url: string }
-/** nick = 리뷰에 적은 공개 닉네임(가입할 때 닉네임과 달라도 된다), mine = 내가 쓴 것인지 */
-export type Review = { id: number; nick: string; body: string; media: Media[]; at: number; mine: boolean }
+/** nick = 리뷰에 적은 공개 닉네임(가입할 때 닉네임과 달라도 된다), mine = 내가 쓴 것인지, likes = 좋아요 수, liked = 내가 눌렀는지 */
+export type Review = { id: number; nick: string; body: string; media: Media[]; at: number; mine: boolean; likes: number; liked: boolean }
 
-/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, today-done = 오늘 이 가게에 이미 씀, not-found = 고칠 리뷰가 없음, failed = 서버에 닿지 못함 */
-export type SaveResult = "saved" | "bad-nick" | "no-profile" | "bad-body" | "bad-media" | "today-done" | "not-found" | "failed"
+/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, bad-heic = 이 브라우저에서 HEIC를 JPG로 못 바꿈, today-done = 오늘 이 가게에 이미 씀, not-found = 고칠 리뷰가 없음, failed = 서버에 닿지 못함 */
+export type SaveResult = "saved" | "bad-nick" | "no-profile" | "bad-body" | "bad-media" | "bad-heic" | "today-done" | "not-found" | "failed"
 
-type Row = { id: number; nick: string; body: string; media: { path: string; kind: "image" | "video" }[] | null; created_at: string; mine: boolean }
+type Row = { id: number; nick: string; body: string; media: { path: string; kind: "image" | "video" }[] | null; created_at: string; mine: boolean; likes: number | null; liked: boolean | null }
 
 /** 올릴 수 없는 파일이면 그 이유를, 괜찮으면 null을 돌려준다. kept = 이미 붙어 있는 첨부 수 */
 export function checkFiles(files: File[], kept: number): string | null {
   const mb = (n: number) => n * 1024 * 1024
   if (files.length + kept > REVIEW_LIMITS.files) return `사진·동영상은 합쳐서 ${REVIEW_LIMITS.files}개까지 올릴 수 있어요`
   for (const f of files) {
-    const type = TYPES[f.type]
-    if (!type) return "사진은 JPG·PNG·WebP, 동영상은 MP4·MOV·WebM만 올릴 수 있어요"
+    const type = typeOf(f)
+    if (!type) return "사진은 JPG·PNG·WebP·HEIC, 동영상은 MP4·MOV·WebM만 올릴 수 있어요"
     if (type.kind === "image" && f.size > mb(REVIEW_LIMITS.imageMb)) return `사진은 한 장에 ${REVIEW_LIMITS.imageMb}MB까지 올릴 수 있어요`
     if (type.kind === "video" && f.size > mb(REVIEW_LIMITS.videoMb)) return `동영상은 하나에 ${REVIEW_LIMITS.videoMb}MB까지 올릴 수 있어요`
   }
   // 사진은 줄여서 올리니 동영상만 합계를 센다
-  if (files.filter((f) => TYPES[f.type]?.kind === "video").reduce((sum, f) => sum + f.size, 0) > mb(REVIEW_LIMITS.totalMb)) return `한 번에 ${REVIEW_LIMITS.totalMb}MB까지 올릴 수 있어요`
+  if (files.filter((f) => typeOf(f)?.kind === "video").reduce((sum, f) => sum + f.size, 0) > mb(REVIEW_LIMITS.totalMb)) return `한 번에 ${REVIEW_LIMITS.totalMb}MB까지 올릴 수 있어요`
   return null
 }
 
-/** 사진을 긴 쪽 PHOTO_SIDE px JPEG로 줄인다. 이미 작거나 줄이지 못하면 그대로 */
+/** 사진을 긴 쪽 PHOTO_SIDE px JPEG로 줄인다 (HEIC는 늘 JPG로 바꾼다). 이미 작거나 줄이지 못하면 그대로 */
 async function shrinkPhoto(file: File): Promise<File> {
   try {
     const img = await createImageBitmap(file, { imageOrientation: "from-image" })
     const scale = Math.min(1, PHOTO_SIDE / Math.max(img.width, img.height))
-    if (scale === 1 && file.size < 1024 * 1024) return file
+    const heic = isHeic(file)
+    if (!heic && scale === 1 && file.size < 1024 * 1024) return file
     const canvas = document.createElement("canvas")
     canvas.width = Math.round(img.width * scale)
     canvas.height = Math.round(img.height * scale)
     canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height)
     img.close()
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85))
-    if (!blob || blob.size >= file.size) return file
+    if (!blob || (!heic && blob.size >= file.size)) return file
     return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" })
   } catch {
     return file
@@ -76,6 +83,8 @@ export function useReviews(storeId: string) {
   const [reviews, setReviews] = useState<Review[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [round, setRound] = useState(0)
+  // 마지막으로 실패한 까닭 (화면에 짧게 보여 주어 원인을 알 수 있게)
+  const [why, setWhy] = useState("")
 
   // 가게가 바뀌거나, 로그인 상태가 바뀌거나(내 리뷰 표시가 달라진다), 내가 쓰거나 지운 뒤에 다시 불러온다
   useEffect(() => {
@@ -94,6 +103,8 @@ export function useReviews(storeId: string) {
           media: (r.media ?? []).map((m) => ({ ...m, url: db.storage.from(BUCKET).getPublicUrl(m.path).data.publicUrl })),
           at: Date.parse(r.created_at),
           mine: r.mine,
+          likes: r.likes ?? 0,
+          liked: r.liked ?? false,
         })),
       )
     })
@@ -115,12 +126,20 @@ export function useReviews(storeId: string) {
     const undo = () => (added.length ? store.remove(added.map((m) => m.path)) : null)
 
     for (const picked of files) {
-      const file = TYPES[picked.type]?.kind === "image" ? await shrinkPhoto(picked) : picked
+      const file = typeOf(picked)?.kind === "image" ? await shrinkPhoto(picked) : picked
       const type = TYPES[file.type]
-      if (!type) return "bad-media"
+      // JPG로 못 바꾼 HEIC는 저장소가 받지 않는다
+      if (!type || isHeic(file)) {
+        await undo()
+        return type ? "bad-heic" : "bad-media"
+      }
       const path = `${userId}/${storeId}/${crypto.randomUUID()}.${type.ext}`
-      const { error } = await store.upload(path, file, { contentType: file.type })
+      // 폰 네트워크가 잠깐 끊기는 일이 있어 한 번 더 해 본다
+      let { error } = await store.upload(path, file, { contentType: file.type })
+      if (error) ({ error } = await store.upload(path, file, { contentType: file.type, upsert: true }))
       if (error) {
+        console.error("리뷰 파일 올리기 실패", file.name, file.type, file.size, error)
+        setWhy(`파일 ${Math.round(file.size / 1024)}KB: ${error.message}`)
         await undo()
         return "failed"
       }
@@ -129,6 +148,10 @@ export function useReviews(storeId: string) {
 
     const media = [...keep.map(({ path, kind }) => ({ path, kind })), ...added]
     const { data, error } = await supabase.rpc("save_review", { p_store: storeId, p_nick: nick, p_body: body, p_media: media, p_id: target?.id ?? null })
+    if (error) {
+      console.error("리뷰 저장 실패", error)
+      setWhy(error.message)
+    }
     if (error || data !== "saved") {
       // 리뷰가 올라가지 않았으면 방금 올린 파일도 남기지 않는다
       await undo()
@@ -156,5 +179,18 @@ export function useReviews(storeId: string) {
     return true
   }
 
-  return { reviews, today, failed, reload, save, remove }
+  /** 좋아요 누르기·취소. 먼저 화면을 바꾸고 서버가 거절하면 되돌린다 */
+  const like = async (target: Review): Promise<"ok" | "login" | "failed"> => {
+    if (!supabase || !userId) return "login"
+    const flip = (r: Review) => (r.id === target.id ? { ...r, liked: !target.liked, likes: target.likes + (target.liked ? -1 : 1) } : r)
+    setReviews((list) => list?.map(flip) ?? list)
+    const { data, error } = await supabase.rpc("toggle_like", { p_id: target.id })
+    if (error || (data !== "liked" && data !== "unliked")) {
+      setReviews((list) => list?.map((r) => (r.id === target.id ? target : r)) ?? list)
+      return "failed"
+    }
+    return "ok"
+  }
+
+  return { reviews, today, failed, why, reload, save, remove, like }
 }

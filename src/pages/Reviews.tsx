@@ -18,7 +18,7 @@ const thumb = "size-[72px] shrink-0 rounded-xl bg-wash object-cover"
 export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<typeof useReviews> }) {
   const account = useAccount()
   const { member, stamps } = useAppState()
-  const { reviews, today, failed, reload, save, remove } = data
+  const { reviews, today, failed, why, reload, save, remove, like } = data
   /** 고치는 중인 내 리뷰. null이면 새로 쓰기 */
   const [target, setTarget] = useState<Review | null>(null)
   const [nick, setNick] = useState("")
@@ -85,11 +85,13 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
           ? "이 가게 리뷰는 하루에 한 번 쓸 수 있어요"
           : result === "no-profile"
             ? "가입을 마친 뒤에 쓸 수 있어요"
-            : result === "bad-media"
+            : result === "bad-heic"
+              ? "이 브라우저에서는 HEIC 사진을 올릴 수 없어요. JPG로 바꿔 올려 주세요"
+              : result === "bad-media"
               ? "첨부한 파일을 다시 확인해 주세요"
               : result === "bad-body"
                 ? `후기는 공백 빼고 ${REVIEW_LIMITS.bodyMin}자 이상 써 주세요`
-                : "리뷰를 올리지 못했어요. 잠시 뒤에 다시 해 주세요",
+                : `리뷰를 올리지 못했어요. 잠시 뒤에 다시 해 주세요${why ? ` (${why})` : ""}`,
     )
   }
 
@@ -99,6 +101,12 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
     const ok = await remove(r)
     setBusy(false)
     toast(ok ? "리뷰를 지웠어요" : "지우지 못했어요. 잠시 뒤에 다시 해 주세요")
+  }
+
+  const tapLike = async (r: Review) => {
+    const result = await like(r)
+    if (result === "login") toast("로그인한 뒤에 누를 수 있어요")
+    else if (result === "failed") toast("좋아요를 누르지 못했어요. 잠시 뒤에 다시 해 주세요")
   }
 
   const drop = "absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-ink text-[13px] leading-none font-bold text-white"
@@ -217,7 +225,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
         ) : reviews == null ? (
           <p className="px-1 py-3 text-[15px] text-ink3">불러오는 중이에요</p>
         ) : (
-          <ReviewList reviews={shown(reviews)} sample busy={busy} editing={open} onEdit={(r) => { setTarget(r); setOpen(true) }} onErase={erase} />
+          <ReviewList reviews={shown(reviews)} sample busy={busy} editing={open} onEdit={(r) => { setTarget(r); setOpen(true) }} onErase={erase} onLike={tapLike} />
         )}
       </div>
     </div>
@@ -229,9 +237,9 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
 const img = (name: string): Media => ({ path: `sample-${name}`, kind: "image", url: `/images/menus/jjimdak/${name}.webp` })
 const DAY = 86_400_000
 const SAMPLE: Review[] = [
-  { id: -1, nick: "예시 리뷰 1", body: "예시 글입니다. 사진이 여러 장일 때 옆으로 넘겨 보는 모습을 확인하려고 넣었어요.", media: [img("cheese-boneless"), img("andong-boneless"), img("andong-bone"), img("gochujang-bone"), img("cheese-tteok")], at: Date.now() - 2 * DAY, mine: false },
-  { id: -2, nick: "예시 리뷰 2", body: "예시 글입니다. 사진 한 장짜리 리뷰는 이렇게 보여요.", media: [img("rice-tteok")], at: Date.now() - 9 * DAY, mine: false },
-  { id: -3, nick: "예시 리뷰 3", body: "예시 글입니다. 사진 없이 글만 있는 리뷰예요.", media: [], at: Date.now() - 20 * DAY, mine: false },
+  { id: -1, nick: "예시 리뷰 1", body: "예시 글입니다. 사진이 여러 장일 때 옆으로 넘겨 보는 모습을 확인하려고 넣었어요.", media: [img("cheese-boneless"), img("andong-boneless"), img("andong-bone"), img("gochujang-bone"), img("cheese-tteok")], at: Date.now() - 2 * DAY, mine: false, likes: 0, liked: false },
+  { id: -2, nick: "예시 리뷰 2", body: "예시 글입니다. 사진 한 장짜리 리뷰는 이렇게 보여요.", media: [img("rice-tteok")], at: Date.now() - 9 * DAY, mine: false, likes: 0, liked: false },
+  { id: -3, nick: "예시 리뷰 3", body: "예시 글입니다. 사진 없이 글만 있는 리뷰예요.", media: [], at: Date.now() - 20 * DAY, mine: false, likes: 0, liked: false },
 ]
 // 예시 키워드 막대. 실제로 쓰려면 리뷰 쓸 때 고르는 단계와 DB 칸이 필요하다
 const SAMPLE_KEYWORDS: [string, string, number][] = [
@@ -243,7 +251,7 @@ const SAMPLE_KEYWORDS: [string, string, number][] = [
 ]
 const shown = (reviews: Review[]) => [...reviews, ...SAMPLE]
 
-function ReviewList({ reviews, sample, busy, editing, onEdit, onErase }: { reviews: Review[]; sample: boolean; busy: boolean; editing: boolean; onEdit: (r: Review) => void; onErase: (r: Review) => void }) {
+function ReviewList({ reviews, sample, busy, editing, onEdit, onErase, onLike }: { reviews: Review[]; sample: boolean; busy: boolean; editing: boolean; onEdit: (r: Review) => void; onErase: (r: Review) => void; onLike: (r: Review) => void }) {
   const photos = reviews.flatMap((r) => r.media)
   return (
     <div className="rounded-3xl bg-card">
@@ -284,16 +292,29 @@ function ReviewList({ reviews, sample, busy, editing, onEdit, onErase }: { revie
               </ul>
             )}
             <p className="mt-3 px-5 text-[16px] leading-relaxed break-words whitespace-pre-line">{r.body}</p>
-            {r.mine && !editing && (
-              <div className="mt-3 flex justify-end gap-2 px-5">
-                <Btn tone="line" size="sm" disabled={busy} onClick={() => onEdit(r)}>
-                  고치기
-                </Btn>
-                <Btn tone="line" size="sm" disabled={busy} onClick={() => onErase(r)}>
-                  지우기
-                </Btn>
-              </div>
-            )}
+            <div className="mt-3 flex items-center gap-2 px-5">
+              {/* 예시 리뷰와 내 리뷰는 누를 수 없다 */}
+              <button
+                type="button"
+                disabled={r.mine || r.id < 0}
+                aria-pressed={r.liked}
+                onClick={() => onLike(r)}
+                className={cx("flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-semibold tabular-nums disabled:opacity-60", r.liked ? "border-leaf bg-leaf-soft text-leaf-deep" : "border-line text-ink2")}
+              >
+                <span aria-hidden>{r.liked ? "♥" : "♡"}</span>
+                좋아요{r.likes > 0 && ` ${r.likes.toLocaleString("ko-KR")}`}
+              </button>
+              {r.mine && !editing && (
+                <div className="ml-auto flex gap-2">
+                  <Btn tone="line" size="sm" disabled={busy} onClick={() => onEdit(r)}>
+                    고치기
+                  </Btn>
+                  <Btn tone="line" size="sm" disabled={busy} onClick={() => onErase(r)}>
+                    지우기
+                  </Btn>
+                </div>
+              )}
+            </div>
           </li>
         ))}
       </ul>
