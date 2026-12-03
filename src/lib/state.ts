@@ -422,11 +422,14 @@ export function colaReady(storeId: string, stamps: Stamp[], coupons: CouponUse[]
   return master || (stampsByStore(stamps).get(storeId) ?? 0) >= COLA_AT
 }
 
-/** 남은 뽑기 티켓. 도장 6개를 채운 가게 하나마다 한 장. 마스터는 늘 하나 */
+/** 테스트 기간: 리뷰(도장) 하나마다 뽑기 티켓 한 장. 끝나면 false (supabase/test-gacha.sql 도 되돌린다) */
+export const TICKET_PER_REVIEW = true
+
+/** 남은 뽑기 티켓. 도장 6개를 채운 가게 하나마다 한 장 (테스트 기간엔 도장 하나마다). 마스터는 늘 하나 */
 export function ticketsLeft(stamps: Stamp[], coupons: CouponUse[], master = false) {
   if (master) return 1
-  const full = [...stampsByStore(stamps).values()].filter((n) => n >= BOARD).length
-  return Math.max(0, full - coupons.filter((c) => c.kind === "gacha").length)
+  const earned = TICKET_PER_REVIEW ? stamps.length : [...stampsByStore(stamps).values()].filter((n) => n >= BOARD).length
+  return Math.max(0, earned - coupons.filter((c) => c.kind === "gacha").length)
 }
 
 /** 그 가게 음료 쿠폰 쓰기. used = 이번에 씀, already = 이미 씀, not-yet = 도장이 모자람, failed = 서버에 닿지 못함 */

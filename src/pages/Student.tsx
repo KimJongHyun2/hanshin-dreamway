@@ -11,6 +11,7 @@ import {
   redeemCoupon,
   stampsByStore,
   ticketsLeft,
+  TICKET_PER_REVIEW,
   colaReady,
   firstStamps,
   kuoFoods,
@@ -676,9 +677,9 @@ function Row({ label, value }: { label: string; value?: string }) {
 // ───────── 수첩: 가게마다 도장 여섯 칸 ─────────
 
 // 가게 판(6칸)에서 몇 번째 도장에 무엇을 주는지
-const GIFTS: Record<number, { emoji: string; label: string }> = {
+const GIFTS: Partial<Record<number, { emoji: string; label: string }>> = {
   [COLA_AT]: { emoji: "🥤", label: "음료 1캔" },
-  [BOARD]: { emoji: "🎟️", label: "뽑기 티켓" },
+  ...(TICKET_PER_REVIEW ? {} : { [BOARD]: { emoji: "🎟️", label: "뽑기 티켓" } }),
 }
 
 export function StudentBook() {
@@ -769,7 +770,7 @@ export function StudentBook() {
       )}
 
       <p className="mt-6 px-1 text-[13px] leading-relaxed text-ink3">
-        가게 화면의 리뷰 탭에서 리뷰를 올리면 그 가게 도장이 찍혀요 (하루 한 번, 가게마다 6개). 그 가게 3번째 도장에 그 가게 음료 1캔, 6번째 도장에 쿠오 뽑기 티켓을 드려요. 음료는 받은 가게에서만 쓸 수 있어요.
+        가게 화면의 리뷰 탭에서 리뷰를 올리면 그 가게 도장이 찍혀요 (하루 한 번, 가게마다 6개). 그 가게 3번째 도장에 그 가게 음료 1캔, {TICKET_PER_REVIEW ? "지금은 테스트 기간이라 도장 하나마다" : "6번째 도장에"} 쿠오 뽑기 티켓을 드려요. 음료는 받은 가게에서만 쓸 수 있어요.
       </p>
     </div>
   )

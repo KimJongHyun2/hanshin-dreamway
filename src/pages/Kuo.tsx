@@ -6,7 +6,7 @@ import { STORES } from "@/data/stores"
 import type { KuoStage, ShownStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { BOARD, feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
+import { BOARD, feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, TICKET_PER_REVIEW, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
 import { supabase } from "@/lib/supabase"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
@@ -852,7 +852,7 @@ function KuoGacha() {
               🎟️ 티켓 1장으로 뽑기
             </Btn>
           ) : (
-            <p className="mt-5 text-[14px] text-ink2">도장 6개를 채우면 뽑기 티켓이 생겨요</p>
+            <p className="mt-5 text-[14px] text-ink2">{TICKET_PER_REVIEW ? "리뷰를 남기면 뽑기 티켓이 생겨요" : "도장 6개를 채우면 뽑기 티켓이 생겨요"}</p>
           )
         ) : (
           <p className="mt-5 text-[14px] font-semibold text-[#5b3fa6]">두근두근…</p>
