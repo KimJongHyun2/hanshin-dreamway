@@ -423,7 +423,8 @@ export function StudentStore() {
       </button>
 
       <div className="relative mt-2">
-        <Thumb store={store} className="h-52 w-full rounded-3xl" size={52} tag steam />
+        {/* 가게 사진이 있어도 위에는 늘 로고를 보여 준다 */}
+        <Thumb store={store} className="h-52 w-full rounded-3xl" size={52} tag steam logo />
         {stamp && (
           <div className="absolute right-3 -bottom-5 rounded-full bg-paper p-1">
             <Seal at={stamp.at} size={60} logo={store.logo} />
@@ -580,7 +581,7 @@ export function StudentStore() {
             <Row label="전화" value={store.phone} />
             {store.walkMinutes != null && <Row label="걸어서" value={`정문에서 ${store.walkMinutes}분`} />}
           </Card>
-          {store.photoIsSample && (
+          {store.photoIsSample && !store.logo && (
             <p className="mt-6 px-1 text-[13px] text-ink3">
               맨 위 사진은 이해를 돕기 위한 예시이고 실제 매장 음식이 아니에요.{" "}
               <Link to="/credits" className="underline underline-offset-2">

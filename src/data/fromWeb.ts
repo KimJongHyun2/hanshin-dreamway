@@ -1,5 +1,5 @@
 // 교수님 웹(hanshin-dreamway.sonicdutchcoffee.chatgpt.site)에 올라온 매장 정보를 그대로 옮긴 것입니다.
-// 2026-12-03에 가져왔습니다. 메뉴가 있는 매장: 장금이네 순대국, 태리로제, 유신이네, 나누리, 양산골, 내가 찜한 닭
+// 2026-12-04에 가져왔습니다. 메뉴가 있는 매장: 장금이네 순대국, 태리로제, 유신이네, 나누리, 양산골, 내가 찜한 닭
 // 손으로 고치지 마세요. 교수님 웹이 바뀌면 npm run sync 로 다시 가져옵니다.
 
 import type { Store } from "./stores"
@@ -1749,9 +1749,10 @@ export const FROM_WEB: Record<string, Partial<Store>> = {
       },
       {
         "group": "전·별미",
-        "name": "치즈닭오돌뼈",
-        "price": 15000,
-        "image": "images/menus/yangsan/cheese-cartilage.webp"
+        "name": "치즈감자전",
+        "price": 16000,
+        "image": "images/menus/yangsan/cheese-potato-pancake-20261204.webp",
+        "imageIsAi": true
       },
       {
         "group": "전·별미",
