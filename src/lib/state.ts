@@ -56,7 +56,12 @@ type State = {
   reviewed: string[]
   /** 출석한 날 (YYYY-MM-DD, 서울 기준). 들어올 때마다 오늘이 찍힌다 (supabase/attend.sql) */
   attend: string[]
+  /** 쿠오가 먹고 싶다고 해서 받은 먹이 (supabase/kuo-craving.sql) */
+  cravings: Craving[]
 }
+
+/** slot = 날짜+점심/저녁 (2026-12-04-lunch) */
+export type Craving = { slot: string; storeId: string; menu: string; at: number }
 
 /** 예전에는 목도리를 몸 칸에 입었다. 그 기록은 목 칸으로 옮겨 읽는다 */
 function fixWear(wear: KuoWear | null | undefined): KuoWear {
@@ -90,6 +95,7 @@ const SEED: State = {
   kuo: { fed: [], wear: {} },
   reviewed: [],
   attend: [],
+  cravings: [],
 }
 
 function read(): State {
@@ -97,7 +103,7 @@ function read(): State {
     const raw = localStorage.getItem(KEY)
     if (!raw) return SEED
     const saved = JSON.parse(raw) as Partial<State>
-    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: fixWear(saved.kuo?.wear) }, reviewed: saved.reviewed ?? [], attend: saved.attend ?? [] }
+    return { ...SEED, ...saved, kuo: { fed: saved.kuo?.fed ?? [], wear: fixWear(saved.kuo?.wear) }, reviewed: saved.reviewed ?? [], attend: saved.attend ?? [], cravings: saved.cravings ?? [] }
   } catch {
     return SEED
   }
@@ -183,7 +189,7 @@ const BACK = "dreamway:back"
 /** 서버에서 내 회원 정보, 도장, 쿠오 기록을 가져와 화면에 쓰는 값을 바꾼다. */
 async function loadMine(userId: string) {
   if (!supabase) return
-  const [profile, stamps, fed, admin, coupons, reviewed, attend] = await Promise.all([
+  const [profile, stamps, fed, admin, coupons, reviewed, attend, cravings] = await Promise.all([
     supabase.from("profiles").select("nick, email, phone, notify, wear, favorites, created_at").eq("id", userId).maybeSingle(),
     supabase.from("stamps").select("store_id, at").eq("user_id", userId).order("at"),
     supabase.from("kuo_fed").select("store_id, at").eq("user_id", userId).order("at"),
@@ -191,6 +197,7 @@ async function loadMine(userId: string) {
     supabase.from("coupon_uses").select("store_id, kind, at, item").eq("user_id", userId),
     supabase.rpc("my_reviewed"),
     supabase.rpc("check_in"),
+    supabase.from("kuo_cravings").select("slot, store_id, menu, at").eq("user_id", userId),
   ])
   if (account.userId !== userId) return
   if (profile.error || stamps.error || fed.error) {
@@ -222,6 +229,8 @@ async function loadMine(userId: string) {
     reviewed: ((reviewed.data ?? []) as unknown[]).map(String),
     // attend.sql을 아직 실행하지 않았으면 빈 채로 둔다
     attend: ((attend.data ?? []) as unknown[]).map(String),
+    // kuo-craving.sql을 아직 실행하지 않았으면 빈 채로 둔다
+    cravings: (cravings.data ?? []).map((r) => ({ slot: r.slot, storeId: r.store_id, menu: r.menu, at: Date.parse(r.at) })),
     favorites,
   }))
   if (p && favorites.length !== saved.length) pushProfile({ favorites })
@@ -482,16 +491,16 @@ export function joinDreamway(nick: string) {
 
 // ───────── 쿠오 키우기 ─────────
 
-/** 가게별로 남은 먹이 수. 도장 하나가 먹이 하나다. */
-export function kuoFoods(stamps: Stamp[], fed: State["kuo"]["fed"]): Map<string, number> {
+/** 가게별로 남은 먹이 수. 도장 하나가 먹이 하나, 쿠오가 먹고 싶다고 해서 받은 것도 하나다. */
+export function kuoFoods(stamps: Stamp[], fed: State["kuo"]["fed"], cravings: Craving[] = []): Map<string, number> {
   const left = new Map<string, number>()
-  for (const s of stamps) left.set(s.storeId, (left.get(s.storeId) ?? 0) + 1)
+  for (const s of [...stamps, ...cravings]) left.set(s.storeId, (left.get(s.storeId) ?? 0) + 1)
   for (const f of fed) left.set(f.storeId, (left.get(f.storeId) ?? 0) - 1)
   return left
 }
 
 export function feedKuo(storeId: string) {
-  if (!account.master && (kuoFoods(state.stamps, state.kuo.fed).get(storeId) ?? 0) <= 0) return
+  if (!account.master && (kuoFoods(state.stamps, state.kuo.fed, state.cravings).get(storeId) ?? 0) <= 0) return
   update((s) => ({ ...s, kuo: { ...s.kuo, fed: [...s.kuo.fed, { storeId, at: Date.now() }] } }))
   const userId = account.userId
   if (!supabase || !userId) return
@@ -499,6 +508,50 @@ export function feedKuo(storeId: string) {
   void supabase.rpc("feed_kuo", { p_store: storeId }).then(({ data, error }) => {
     if (error || data !== true) void loadMine(userId)
   })
+}
+
+// ───────── 쿠오가 먹고 싶은 것 ─────────
+
+/** 열리는 시간 (서울, 하루 중 분). 오전 11:30, 오후 5:30부터 한 시간 */
+const CRAVE_TIMES = [
+  { id: "lunch", label: "점심", from: 690 },
+  { id: "dinner", label: "저녁", from: 1050 },
+] as const
+const CRAVE_MINUTES = 60
+
+/** 지금 열린 칸. 닫혀 있으면 null */
+export function cravingSlot(now = Date.now()) {
+  // 서울 시간 = UTC+9
+  const t = new Date(now + 9 * 3600_000)
+  const m = t.getUTCHours() * 60 + t.getUTCMinutes()
+  const time = CRAVE_TIMES.find((c) => m >= c.from && m < c.from + CRAVE_MINUTES)
+  if (!time) return null
+  return { key: `${t.toISOString().slice(0, 10)}-${time.id}`, label: time.label, endsAt: now + (time.from + CRAVE_MINUTES - m) * 60_000 - t.getUTCSeconds() * 1000 }
+}
+
+/** 이 사람이 이 칸에 먹고 싶은 메뉴. 사람마다 다르게 고르고, 같은 칸 안에서는 바뀌지 않는다 (사진 있는 메뉴만) */
+export function pickCraving(stores: Store[], who: string, slot: string) {
+  const menus = stores.flatMap((store) => (store.menusAreSample ? [] : store.menus).filter((m) => m.image).map((menu) => ({ store, menu })))
+  if (!menus.length) return null
+  let h = 0
+  for (const ch of `${who}|${slot}`) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0
+  return menus[Math.abs(h) % menus.length]
+}
+
+/** 확인 누르기: 그 가게 먹이 하나. got = 받음, already = 이미 받음, closed = 시간이 지남, failed = 서버에 닿지 못함 */
+export async function claimCraving(slot: string, storeId: string, menu: string): Promise<"got" | "already" | "closed" | "failed"> {
+  if (state.cravings.some((c) => c.slot === slot)) return "already"
+  const put = () => update((s) => ({ ...s, cravings: [...s.cravings, { slot, storeId, menu, at: Date.now() }] }))
+  if (!supabase) {
+    put()
+    return "got"
+  }
+  if (!account.userId) return "failed"
+  const { data, error } = await supabase.rpc("claim_craving", { p_store: storeId, p_menu: menu })
+  if (error) return "failed"
+  if (data === "got") put()
+  else void loadMine(account.userId)
+  return data
 }
 
 /** 마스터 계정만: 먹이 기록을 최근 것부터 지워 keep개만 남긴다 (레벨 내리기 시연용) */

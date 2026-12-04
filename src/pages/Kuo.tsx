@@ -6,7 +6,7 @@ import { STORES } from "@/data/stores"
 import type { KuoStage, ShownStage } from "@/kuo3d"
 import type { KuoWear } from "@/kuoModel"
 import { KUO_THEMES, themeOf, type KuoThemeId } from "@/kuoThemes"
-import { BOARD, feedKuo, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, TICKET_PER_REVIEW, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
+import { BOARD, claimCraving, cravingSlot, feedKuo, pickCraving, firstStamps, joinDreamway, kuoFoods, nameKuo, ticketsLeft, TICKET_PER_REVIEW, drawGacha, shrinkKuo, useAccount, useAppState, useStores, wearKuo, type CouponUse, type Stamp } from "@/lib/state"
 import { supabase } from "@/lib/supabase"
 import { Btn, Icon, SectionTitle, Thumb, cx, fieldClass, toast } from "@/ui"
 
@@ -131,7 +131,7 @@ function useWide() {
 export function StudentKuo() {
   const wide = useWide()
   const stores = useStores()
-  const { stamps, kuo, member, attend, coupons } = useAppState()
+  const { stamps, kuo, member, attend, coupons, cravings } = useAppState()
   const { master, ready } = useAccount()
   const [nick, setNick] = useState("")
   const [naming, setNaming] = useState<string | null>(null)
@@ -218,7 +218,7 @@ export function StudentKuo() {
   useEffect(() => { stage.current?.setTheme(theme.id) }, [theme.id])
   useEffect(() => { stage.current?.setRigVisible(adminTest && showRig) }, [adminTest, showRig])
 
-  const foods = kuoFoods(stamps, kuo.fed)
+  const foods = kuoFoods(stamps, kuo.fed, cravings)
   const foodCount = [...foods.values()].reduce((a, b) => a + Math.max(b, 0), 0)
   // 마스터 계정은 먹이가 무제한이다 (서버 feed_kuo도 받아 준다)
   const unlimited = adminTest || master
@@ -304,6 +304,7 @@ export function StudentKuo() {
           <span>다녀온 가게 {visited}곳</span>
         </div>
 
+        {!adminTest && <KuoCraving onGot={() => stage.current?.cheer()} />}
         <div ref={box} className="relative h-[340px] w-full">
           {no3d && (
             <div className="absolute inset-0 grid place-items-center">
@@ -591,6 +592,56 @@ const MEDAL = ["bg-[#f6d77a] text-[#7a5a00]", "bg-[#dfe3ea] text-[#4a5160]", "bg
 
 // 쿠오 순위표. 준 먹이 총수로 줄 세운다 (supabase/ranking.sql). 서버가 없으면 보여 주지 않는다.
 // 목록은 한 줄씩 작게(순위·작은 쿠오·닉네임·먹이), 누르면 상세 창에 꾸민 쿠오와 자세한 정보
+/** 오전 11:30, 오후 5:30부터 한 시간 동안 쿠오가 먹고 싶은 메뉴를 말한다. 확인하면 그 가게 먹이 하나 */
+function KuoCraving({ onGot }: { onGot: () => void }) {
+  const stores = useStores()
+  const { cravings, member } = useAppState()
+  const { userId } = useAccount()
+  const [now, setNow] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 20_000)
+    return () => window.clearInterval(id)
+  }, [])
+  // 미리보기: 개발 서버이거나 주소 끝에 ?crave 를 붙이면 시간과 상관없이 말풍선을 보여 준다 (받기는 서버가 시간을 봐서 막는다)
+  const [params] = useSearchParams()
+  const slot = cravingSlot(now) ?? (import.meta.env.DEV || params.has("crave") ? { key: `preview-${new Date(now).toDateString()}`, label: "점심" } : null)
+  const pick = slot && pickCraving(stores, userId ?? member?.nick ?? "guest", slot.key)
+  const got = slot && cravings.find((c) => c.slot === slot.key)
+
+  // 열린 시간(11:30, 17:30부터 한 시간)이 아니면 아무것도 띄우지 않는다
+  if (!slot || !pick) return null
+
+  const claim = async () => {
+    setBusy(true)
+    const result = await claimCraving(slot.key, pick.store.id, pick.menu.name)
+    setBusy(false)
+    if (result === "got") {
+      onGot()
+      toast(`${pick.store.name} 먹이를 하나 받았어요`)
+    } else if (result === "already") toast("이번엔 이미 받았어요")
+    else if (result === "closed") toast("시간이 지났어요. 다음에 또 말할게요")
+    else toast("받지 못했어요. 다시 눌러 주세요")
+  }
+
+  return (
+    // 쿠오 칸 바로 위에 둔다. 쿠오와 겹치지 않는다
+    <div className="mt-2 -mb-3 flex justify-center px-4">
+      {/* 동그란 말풍선. 아래 꼬리가 쿠오를 가리킨다 */}
+      <div className="relative z-10 flex max-w-full items-center gap-2.5 rounded-[50%] bg-card px-8 py-3.5 shadow-sm after:absolute after:-bottom-1.5 after:left-1/2 after:size-4 after:-translate-x-1/2 after:rotate-45 after:rounded-br-md after:bg-card">
+        <img src={pick.menu.image} alt="" draggable={false} className="size-11 shrink-0 rounded-full object-cover" />
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-semibold text-[#5b3fa6]">오늘 {slot.label} · {pick.store.name}</p>
+          <p className="text-[14px] leading-snug font-bold break-keep">{pick.menu.name} 먹고 싶어!</p>
+          <button type="button" disabled={busy || !!got} onClick={claim} className="relative z-10 mt-1.5 rounded-full bg-leaf px-3 py-1 text-[12px] font-bold text-white transition active:scale-95 disabled:bg-wash disabled:text-ink3">
+            {got ? "먹이를 받았어요" : "확인하고 먹이 받기"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function KuoRanking() {
   const { userId } = useAccount()
   const { kuo } = useAppState()

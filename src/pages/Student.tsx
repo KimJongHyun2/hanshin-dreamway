@@ -55,13 +55,13 @@ export function StudentLayout() {
 
 export function StudentHome() {
   const stores = useStores()
-  const { stamps, status, posts, kuo, favorites } = useAppState()
+  const { stamps, status, posts, kuo, favorites, cravings } = useAppState()
   const [filter, setFilter] = useState("전체")
   const [query, setQuery] = useState("")
   const got = firstStamps(stamps)
   const rec = useRecommendation()
   const recStatus = todayStatus(status, rec.store.id)
-  const foodCount = [...kuoFoods(stamps, kuo.fed).values()].reduce((a, b) => a + b, 0)
+  const foodCount = [...kuoFoods(stamps, kuo.fed, cravings).values()].reduce((a, b) => a + b, 0)
   const ordered = useMemo(() => favoritesFirst(rotateForToday(stores), favorites), [stores, favorites])
   const latest = [...posts].sort((a, b) => b.at - a.at).slice(0, 2)
   const done = got.size === STORES.length

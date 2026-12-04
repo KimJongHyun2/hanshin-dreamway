@@ -224,10 +224,10 @@ export function DesktopHome() {
 // 오늘의 추천, 도장 투어, 쿠오. 폰 홈의 위쪽 세 칸과 같은 내용이다.
 function Play() {
   const stores = useStores()
-  const { stamps, kuo } = useAppState()
+  const { stamps, kuo, cravings } = useAppState()
   const got = firstStamps(stamps)
   const rec = useRecommendation()
-  const foodCount = [...kuoFoods(stamps, kuo.fed).values()].reduce((a, b) => a + b, 0)
+  const foodCount = [...kuoFoods(stamps, kuo.fed, cravings).values()].reduce((a, b) => a + b, 0)
   const done = got.size === STORES.length
   const card = cx(panel, "flex min-w-0 flex-col p-6")
   const label = "text-[12px] font-bold text-leaf"
