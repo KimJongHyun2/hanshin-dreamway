@@ -85,7 +85,8 @@ export function DesktopLayout() {
     <div className="flex min-h-dvh flex-col bg-paper">
       <header className="no-print sticky top-0 z-30 h-[84px] border-b border-line bg-card/90 backdrop-blur-lg">
         <div className="mx-auto flex h-full max-w-[1190px] items-center justify-between gap-5 px-5">
-          <Link to="/s" aria-label="한신꿈길 홈" className="flex shrink-0 items-center gap-2.5">
+          {/* 이미 첫 화면이면 맨 위 그림으로 올린다 */}
+          <Link to="/s" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="한신꿈길 홈" className="flex shrink-0 items-center gap-2.5">
             <Logo size={42} />
             <span className="text-[24px] leading-tight font-extrabold tracking-[-0.06em]">
               한신꿈길

@@ -589,7 +589,11 @@ export function Shell({
     <div className="relative mx-auto min-h-dvh w-full max-w-[480px] bg-paper">
       <header className="no-print sticky top-0 z-30 flex h-[calc(52px+env(safe-area-inset-top))] items-center justify-between gap-3 bg-paper/90 px-5 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <p className="flex min-w-0 items-center gap-2">
-          {role === "student" && <Logo size={28} />}
+          {role === "student" && (
+            <Link to="/s" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="한신꿈길 홈" className="shrink-0">
+              <Logo size={28} />
+            </Link>
+          )}
           <span className="truncate text-[18px] font-bold">{title}</span>
           {roleChip[role] && (
             <span className={cx("shrink-0 rounded-md px-1.5 py-0.5 text-[12px] font-semibold", role === "owner" ? "bg-leaf-soft text-leaf-deep" : "bg-ink text-white")}>
