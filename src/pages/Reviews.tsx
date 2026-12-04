@@ -225,38 +225,18 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
         ) : reviews == null ? (
           <p className="px-1 py-3 text-[15px] text-ink3">불러오는 중이에요</p>
         ) : (
-          <ReviewList reviews={shown(reviews)} sample busy={busy} editing={open} onEdit={(r) => { setTarget(r); setOpen(true) }} onErase={erase} onLike={tapLike} />
+          <ReviewList reviews={reviews} busy={busy} editing={open} onEdit={(r) => { setTarget(r); setOpen(true) }} onErase={erase} onLike={tapLike} />
         )}
       </div>
     </div>
   )
 }
 
-// ───────── 예시 리뷰 (느낌 보기용) ─────────
-// 느낌을 보려고 진짜 리뷰 아래에 늘 붙여 보여 준다. 실제 서비스 전에 지운다.
-const img = (name: string): Media => ({ path: `sample-${name}`, kind: "image", url: `/images/menus/jjimdak/${name}.webp` })
-const DAY = 86_400_000
-const SAMPLE: Review[] = [
-  { id: -1, nick: "예시 리뷰 1", body: "예시 글입니다. 사진이 여러 장일 때 옆으로 넘겨 보는 모습을 확인하려고 넣었어요.", media: [img("cheese-boneless"), img("andong-boneless"), img("andong-bone"), img("gochujang-bone"), img("cheese-tteok")], at: Date.now() - 2 * DAY, mine: false, likes: 0, liked: false },
-  { id: -2, nick: "예시 리뷰 2", body: "예시 글입니다. 사진 한 장짜리 리뷰는 이렇게 보여요.", media: [img("rice-tteok")], at: Date.now() - 9 * DAY, mine: false, likes: 0, liked: false },
-  { id: -3, nick: "예시 리뷰 3", body: "예시 글입니다. 사진 없이 글만 있는 리뷰예요.", media: [], at: Date.now() - 20 * DAY, mine: false, likes: 0, liked: false },
-]
-// 예시 키워드 막대. 실제로 쓰려면 리뷰 쓸 때 고르는 단계와 DB 칸이 필요하다
-const SAMPLE_KEYWORDS: [string, string, number][] = [
-  ["😋", "음식이 맛있어요", 27],
-  ["💗", "친절해요", 5],
-  ["🍚", "양이 많아요", 4],
-  ["👥", "단체모임 하기 좋아요", 4],
-  ["💰", "가성비가 좋아요", 2],
-]
-const shown = (reviews: Review[]) => [...reviews, ...SAMPLE]
-
-function ReviewList({ reviews, sample, busy, editing, onEdit, onErase, onLike }: { reviews: Review[]; sample: boolean; busy: boolean; editing: boolean; onEdit: (r: Review) => void; onErase: (r: Review) => void; onLike: (r: Review) => void }) {
+function ReviewList({ reviews, busy, editing, onEdit, onErase, onLike }: { reviews: Review[]; busy: boolean; editing: boolean; onEdit: (r: Review) => void; onErase: (r: Review) => void; onLike: (r: Review) => void }) {
   const photos = reviews.flatMap((r) => r.media)
   return (
     <div className="rounded-3xl bg-card">
-      {sample && <p className="px-5 pt-4 text-[13px] font-semibold text-leaf-deep">예시 리뷰 3개를 함께 보여 주고 있어요 (느낌 보기용)</p>}
-      {sample && <Keywords />}
+      {reviews.length === 0 && <p className="px-5 py-6 text-[15px] text-ink3">아직 리뷰가 없어요</p>}
       {photos.length > 0 && (
         <div className="border-b border-line py-5">
           <p className="px-5 text-[17px] font-bold">사진·영상 리뷰</p>
@@ -293,10 +273,10 @@ function ReviewList({ reviews, sample, busy, editing, onEdit, onErase, onLike }:
             )}
             <p className="mt-3 px-5 text-[16px] leading-relaxed break-words whitespace-pre-line">{r.body}</p>
             <div className="mt-3 flex items-center gap-2 px-5">
-              {/* 예시 리뷰와 내 리뷰는 누를 수 없다 */}
+              {/* 내 리뷰는 누를 수 없다 */}
               <button
                 type="button"
-                disabled={r.mine || r.id < 0}
+                disabled={r.mine}
                 aria-pressed={r.liked}
                 onClick={() => onLike(r)}
                 className={cx("flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-semibold tabular-nums disabled:opacity-60", r.liked ? "border-leaf bg-leaf-soft text-leaf-deep" : "border-line text-ink2")}
@@ -322,27 +302,6 @@ function ReviewList({ reviews, sample, busy, editing, onEdit, onErase, onLike }:
   )
 }
 
-function Keywords() {
-  const top = SAMPLE_KEYWORDS[0][2]
-  return (
-    <div className="border-b border-line px-5 py-5">
-      <p className="text-[17px] font-bold">이런 점이 좋았어요</p>
-      <ul className="mt-3 space-y-2">
-        {SAMPLE_KEYWORDS.map(([icon, label, n]) => (
-          <li key={label} className="relative overflow-hidden rounded-xl bg-wash">
-            <span className="absolute inset-y-0 left-0 bg-leaf-soft" style={{ width: `${(n / top) * 100}%` }} />
-            <span className="relative flex items-center gap-2.5 px-4 py-3 text-[15px] font-semibold">
-              <span aria-hidden>{icon}</span>
-              <span className="min-w-0 flex-1 truncate">"{label}"</span>
-              <span className="shrink-0 text-leaf-deep tabular-nums">{n}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 function MediaView({ m }: { m: Media }) {
   return m.kind === "video" ? (
     <video src={m.url} controls preload="metadata" className="size-full object-cover" />
@@ -356,12 +315,10 @@ function MediaView({ m }: { m: Media }) {
 // 사진 탭. 리뷰에 올라온 사진·동영상을 2칸으로 모아 보여 준다. 올린 사람 이름은 얹지 않는다
 export function ReviewPhotos({ reviews }: { reviews: Review[] | null }) {
   if (reviews == null) return <p className="px-1 py-3 text-[15px] text-ink3">불러오는 중이에요</p>
-  const media = shown(reviews).flatMap((r) => r.media)
+  const media = reviews.flatMap((r) => r.media)
+  if (media.length === 0) return <p className="px-1 py-3 text-[15px] text-ink3">아직 올라온 사진이 없어요</p>
   return (
     <>
-      <p className="mb-3 px-1 text-[13px] text-ink3">
-        예시 사진을 함께 보여 주고 있어요 (느낌 보기용)
-      </p>
       <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         {media.map((m) => (
           <li key={m.path} className="aspect-[4/3] overflow-hidden rounded-2xl bg-wash">
