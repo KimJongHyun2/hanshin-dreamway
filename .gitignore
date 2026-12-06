@@ -14,6 +14,9 @@ plan.md
 # 인터뷰·설문 원본
 research/
 
+# 발표 자료
+docs/presentation/
+
 .vercel
 
 # 빌드할 때 생기는 파일
