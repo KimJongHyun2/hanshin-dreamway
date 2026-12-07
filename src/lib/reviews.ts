@@ -28,8 +28,8 @@ const TYPES: Record<string, { kind: "image" | "video"; ext: string }> = {
   "video/webm": { kind: "video", ext: "webm" },
 }
 export const REVIEW_ACCEPT = [...Object.keys(TYPES), ".heic", ".heif"].join(",")
-const isHeic = (f: File) => /^image\/hei[cf]$/.test(f.type) || (!f.type && /\.hei[cf]$/i.test(f.name))
-/** 파일 종류. HEIC는 브라우저가 종류를 비워 줄 때가 있어 이름으로도 본다 */
+const isHeic = (f: File) => /^image\/hei[cf](-sequence)?$/.test(f.type) || (!TYPES[f.type] && /\.hei[cf]$/i.test(f.name))
+/** 파일 종류. HEIC는 브라우저가 종류를 비우거나 다르게 줄 때가 있어 이름으로도 본다 */
 const typeOf = (f: File) => TYPES[isHeic(f) ? "image/heic" : f.type]
 
 /** path = 저장소 안의 경로, url = 화면에 보여 줄 주소 */
@@ -37,7 +37,7 @@ export type Media = { path: string; kind: "image" | "video"; url: string }
 /** nick = 리뷰에 적은 공개 닉네임(가입할 때 닉네임과 달라도 된다), mine = 내가 쓴 것인지, likes = 좋아요 수, liked = 내가 눌렀는지 */
 export type Review = { id: number; nick: string; body: string; media: Media[]; at: number; mine: boolean; likes: number; liked: boolean }
 
-/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, bad-heic = 이 브라우저에서 HEIC를 JPG로 못 바꿈, today-done = 오늘 이 가게에 이미 씀, not-found = 고칠 리뷰가 없음, failed = 서버에 닿지 못함 */
+/** saved = 올라감, bad-nick = 닉네임이 비었거나 너무 김, no-profile = 가입을 마치지 않음, bad-body = 글이 비었거나 너무 김, bad-media = 첨부가 조건에 안 맞음, bad-heic = HEIC를 JPG로 못 바꿈, today-done = 오늘 이 가게에 이미 씀, not-found = 고칠 리뷰가 없음, failed = 서버에 닿지 못함 */
 export type SaveResult = "saved" | "bad-nick" | "no-profile" | "bad-body" | "bad-media" | "bad-heic" | "today-done" | "not-found" | "failed"
 
 type Row = { id: number; nick: string; body: string; media: { path: string; kind: "image" | "video" }[] | null; created_at: string; mine: boolean; likes: number | null; liked: boolean | null }
@@ -57,10 +57,21 @@ export function checkFiles(files: File[], kept: number): string | null {
   return null
 }
 
+/** 사진을 연다. HEIC를 못 여는 브라우저(사파리 말고 거의 다)에서는 여는 도구를 그때만 불러온다 (3MB라 무겁다) */
+async function openPhoto(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: "from-image" })
+  } catch (error) {
+    if (!isHeic(file)) throw error
+    const { heicTo } = await import("heic-to")
+    return heicTo({ blob: file, type: "bitmap" })
+  }
+}
+
 /** 사진을 긴 쪽 PHOTO_SIDE px JPEG로 줄인다 (HEIC는 늘 JPG로 바꾼다). 이미 작거나 줄이지 못하면 그대로 */
 async function shrinkPhoto(file: File): Promise<File> {
   try {
-    const img = await createImageBitmap(file, { imageOrientation: "from-image" })
+    const img = await openPhoto(file)
     const scale = Math.min(1, PHOTO_SIDE / Math.max(img.width, img.height))
     const heic = isHeic(file)
     if (!heic && scale === 1 && file.size < 1024 * 1024) return file
@@ -75,6 +86,16 @@ async function shrinkPhoto(file: File): Promise<File> {
   } catch {
     return file
   }
+}
+
+/** 고른 파일 가운데 HEIC를 JPG로 바꾼다 (미리보기도 보이게 고를 때 바꾼다). failed = 못 바꿔서 뺀 수 */
+export async function openHeic(files: File[]): Promise<{ ready: File[]; failed: number }> {
+  const ready: File[] = []
+  for (const f of files) {
+    const file = isHeic(f) ? await shrinkPhoto(f) : f
+    if (!isHeic(file)) ready.push(file)
+  }
+  return { ready, failed: files.length - ready.length }
 }
 
 /** reviews가 null이면 아직 불러오는 중이다. */

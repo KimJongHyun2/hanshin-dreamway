@@ -1,7 +1,7 @@
 ﻿import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 
-import { REVIEW_ACCEPT, REVIEW_LIMITS, bodyLength, checkFiles, useReviews, type Media, type Review } from "@/lib/reviews"
+import { REVIEW_ACCEPT, REVIEW_LIMITS, bodyLength, checkFiles, openHeic, useReviews, type Media, type Review } from "@/lib/reviews"
 import { STAMPS_PER_STORE, useAccount, useAppState } from "@/lib/state"
 import { Btn, btn, cx, dateOnly, fieldClass, toast } from "@/ui"
 
@@ -28,6 +28,8 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
   /** 새로 올릴 파일 */
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
+  /** 고른 HEIC 사진을 JPG로 바꾸는 중인지 */
+  const [opening, setOpening] = useState(false)
   /** 쓰는 자리가 열려 있는지 */
   const [open, setOpen] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -60,12 +62,16 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
   const counted = bodyLength(body)
   const short = counted < REVIEW_LIMITS.bodyMin
 
-  const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    const all = [...files, ...Array.from(e.target.files ?? [])]
+  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? [])
     e.target.value = ""
-    const problem = checkFiles(all, keep.length)
-    if (problem) toast(problem)
-    else setFiles(all)
+    const problem = checkFiles([...files, ...picked], keep.length)
+    if (problem) return toast(problem)
+    setOpening(true)
+    const { ready, failed } = await openHeic(picked)
+    setOpening(false)
+    setFiles((now) => [...now, ...ready])
+    if (failed) toast("HEIC 사진을 열지 못했어요. 다시 해 보거나 JPG로 올려 주세요")
   }
 
   const submit = async (e: FormEvent) => {
@@ -86,7 +92,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
           : result === "no-profile"
             ? "가입을 마친 뒤에 쓸 수 있어요"
             : result === "bad-heic"
-              ? "이 브라우저에서는 HEIC 사진을 올릴 수 없어요. JPG로 바꿔 올려 주세요"
+              ? "HEIC 사진을 열지 못했어요. 다시 해 보거나 JPG로 올려 주세요"
               : result === "bad-media"
               ? "첨부한 파일을 다시 확인해 주세요"
               : result === "bad-body"
@@ -185,20 +191,20 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
           <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink3">
             사진·동영상 합계 {REVIEW_LIMITS.files}개 · 하나에 {REVIEW_LIMITS.videoMb}MB 이내
             <br />
-            사진 JPG·PNG·WebP / 동영상 MP4·MOV·WebM
+            사진 JPG·PNG·WebP·HEIC / 동영상 MP4·MOV·WebM
           </p>
           <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink3">닉네임과 후기는 공개됩니다. 직접 촬영한 파일을 올리고 다른 사람의 개인정보는 가려 주세요.</p>
 
           <input ref={picker} type="file" accept={REVIEW_ACCEPT} multiple hidden onChange={pick} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <Btn tone="line" size="sm" disabled={busy || keep.length + files.length >= REVIEW_LIMITS.files} onClick={() => picker.current?.click()}>
-              사진·동영상 첨부
+            <Btn tone="line" size="sm" disabled={busy || opening || keep.length + files.length >= REVIEW_LIMITS.files} onClick={() => picker.current?.click()}>
+              {opening ? "사진 여는 중" : "사진·동영상 첨부"}
             </Btn>
             <span className="flex gap-2">
               <Btn
                 tone="line"
                 size="sm"
-                disabled={busy}
+                disabled={busy || opening}
                 onClick={() => {
                   setTarget(null)
                   setOpen(false)
@@ -206,7 +212,7 @@ export function Reviews({ storeId, data }: { storeId: string; data: ReturnType<t
               >
                 취소
               </Btn>
-              <Btn type="submit" tone="leaf" size="sm" disabled={busy || !nick.trim() || short || same}>
+              <Btn type="submit" tone="leaf" size="sm" disabled={busy || opening || !nick.trim() || short || same}>
                 {busy ? "올리는 중" : target ? "고치기" : "리뷰 등록"}
               </Btn>
             </span>
