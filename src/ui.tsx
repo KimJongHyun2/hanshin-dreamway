@@ -7,7 +7,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { ArrowDown01Icon, ArrowRight01Icon, FavouriteIcon, Leaf01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { STORES, STORE_FILTERS, type Store } from "@/data/stores"
-import { serverOn, signOut, toggleFavorite, useAccount, useAppState, type Role } from "@/lib/state"
+import { couponsLeft, serverOn, signOut, toggleFavorite, useAccount, useAppState, type Role } from "@/lib/state"
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ")
@@ -428,9 +428,10 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
  */
 export function AccountMenu({ compact }: { compact?: boolean }) {
   const account = useAccount()
-  const { member } = useAppState()
+  const { member, stamps, coupons } = useAppState()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const left = couponsLeft(stamps, coupons, account.master)
 
   // 메뉴 밖을 누르거나 Esc를 누르면 닫는다
   useEffect(() => {
@@ -460,8 +461,9 @@ export function AccountMenu({ compact }: { compact?: boolean }) {
   const name = member?.nick ?? "회원"
   if (compact)
     return (
-      <Link to="/s/me" aria-label="마이페이지" className="shrink-0 rounded-full">
+      <Link to="/s/me" aria-label={left ? `마이페이지, 쓸 수 있는 쿠폰 ${left}장` : "마이페이지"} className="relative shrink-0 rounded-full">
         <Avatar name={name} size={36} />
+        {left > 0 && <NewDot />}
       </Link>
     )
 
@@ -475,7 +477,10 @@ export function AccountMenu({ compact }: { compact?: boolean }) {
         onClick={() => setOpen(!open)}
         className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-[14px] font-semibold text-ink hover:bg-wash"
       >
-        <Avatar name={name} />
+        <span className="relative">
+          <Avatar name={name} />
+          {left > 0 && !open && <NewDot />}
+        </span>
         <span className="max-w-[96px] truncate">{name}</span>
         <Icon icon={ArrowDown01Icon} size={16} className={cx("text-ink3 transition-transform", open && "rotate-180")} />
       </button>
@@ -488,7 +493,8 @@ export function AccountMenu({ compact }: { compact?: boolean }) {
             도장 수첩
           </Link>
           <Link role="menuitem" to="/s/coupons" onClick={() => setOpen(false)} className={item}>
-            쿠폰함
+            <span className="flex-1">쿠폰함</span>
+            {left > 0 && <CountBadge n={left} />}
           </Link>
           <Link role="menuitem" to="/s/saved" onClick={() => setOpen(false)} className={item}>
             관심 매장
@@ -520,6 +526,16 @@ export function AccountMenu({ compact }: { compact?: boolean }) {
       )}
     </div>
   )
+}
+
+/** 쓸 수 있는 쿠폰 수 (빨간 동그라미) */
+export function CountBadge({ n }: { n: number }) {
+  return <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-seal px-1.5 text-[12px] leading-none font-bold text-white tabular-nums">{n}</span>
+}
+
+/** 쓸 수 있는 쿠폰이 있을 때 동그라미 오른쪽 위의 빨간 점 */
+function NewDot() {
+  return <span aria-hidden className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-seal ring-2 ring-card" />
 }
 
 export type Tab = { to: string; label: string; icon: IconSvgElement; end?: boolean }

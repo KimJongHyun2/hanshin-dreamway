@@ -2,8 +2,8 @@ import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNo
 import { Link, Navigate, useParams } from "react-router-dom"
 
 import { STORES } from "@/data/stores"
-import { firstStamps, reloadMine, saveProfile, serverOn, signInEmail, signInKakao, signOut, signUpEmail, useAccount, useAppState } from "@/lib/state"
-import { Avatar, Btn, Chevron, SectionTitle, btn, cx, fieldClass, toast } from "@/ui"
+import { couponsLeft, firstStamps, reloadMine, saveProfile, serverOn, signInEmail, signInKakao, signOut, signUpEmail, useAccount, useAppState } from "@/lib/state"
+import { Avatar, Btn, Chevron, CountBadge, SectionTitle, btn, cx, fieldClass, toast } from "@/ui"
 
 // ───────── 로그인과 회원 정보 ─────────
 // 로그인은 카카오 또는 이메일·비밀번호.
@@ -382,7 +382,7 @@ export function AccountBanner() {
 
 export function AccountPage() {
   const account = useAccount()
-  const { member, stamps, favorites } = useAppState()
+  const { member, stamps, favorites, coupons } = useAppState()
 
   if (!serverOn)
     return (
@@ -428,6 +428,7 @@ export function AccountPage() {
         </Link>
         <Link to="/s/coupons" className={go}>
           <span className="flex-1">쿠폰함</span>
+          {couponsLeft(stamps, coupons, account.master) > 0 && <CountBadge n={couponsLeft(stamps, coupons, account.master)} />}
           <Chevron />
         </Link>
         <Link to="/s/saved" className={go}>

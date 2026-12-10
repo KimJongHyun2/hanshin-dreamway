@@ -463,6 +463,12 @@ export const WELCOME_AMOUNT = 2000
 /** 쓸 수 있는 마지막 때. 정해지면 적는다 (welcome-coupon.sql 의 until 과 같게). null = 아직 안 정함 */
 export const WELCOME_UNTIL: number | null = null
 
+/** 쿠폰함에서 지금 쓸 수 있는 쿠폰 수 (웰컴 쿠폰 + 받았지만 안 쓴 음료 쿠폰) */
+export function couponsLeft(stamps: Stamp[], coupons: CouponUse[], master = false) {
+  const welcome = !coupons.some((c) => c.kind === "welcome") && !(WELCOME_UNTIL != null && Date.now() > WELCOME_UNTIL) ? 1 : 0
+  return welcome + STORES.filter((s) => colaReady(s.id, stamps, coupons, master)).length
+}
+
 /** 신규 가입 쿠폰 쓰기. used = 이번에 씀, already = 이미 씀, expired = 기간이 지남, failed = 서버에 닿지 못함 */
 export async function redeemWelcome(storeId: string): Promise<"used" | "already" | "expired" | "failed"> {
   if (state.coupons.some((c) => c.kind === "welcome")) return "already"
