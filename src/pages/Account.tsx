@@ -426,6 +426,10 @@ export function AccountPage() {
           </span>
           <Chevron />
         </Link>
+        <Link to="/s/coupons" className={go}>
+          <span className="flex-1">쿠폰함</span>
+          <Chevron />
+        </Link>
         <Link to="/s/saved" className={go}>
           <span className="flex-1">관심 매장</span>
           <span className="text-[14px] font-medium text-ink3 tabular-nums">{favorites.length}곳</span>

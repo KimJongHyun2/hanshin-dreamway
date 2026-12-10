@@ -13,7 +13,7 @@ import { supabase } from "@/lib/supabase"
 export type Role = "student" | "owner" | "admin"
 export type Stamp = { storeId: string; at: number }
 /** item = 뽑기로 나온 굿즈 id (kind가 gacha일 때) */
-export type CouponUse = { storeId: string; kind: "cola" | "gacha"; at: number; item?: string }
+export type CouponUse = { storeId: string; kind: "cola" | "gacha" | "welcome"; at: number; item?: string }
 export type StatusKind = "open" | "closed" | "soldout"
 export type Post = { id: string; storeId?: string; at: number; body: string }
 export type Feedback = { id: string; storeId: string; at: number; body: string }
@@ -452,6 +452,28 @@ export async function redeemCoupon(storeId: string): Promise<"used" | "already" 
   }
   if (!account.userId) return "failed"
   const { data, error } = await supabase.rpc("use_coupon", { p_store: storeId, p_kind: "cola" })
+  if (error) return "failed"
+  if (data === "used") put()
+  else void loadMine(account.userId)
+  return data
+}
+
+// 신규 가입 쿠폰 (supabase/welcome-coupon.sql). 가입한 사람은 누구나 한 장, 고른 가게에서 한 번
+export const WELCOME_AMOUNT = 2000
+/** 쓸 수 있는 마지막 때. 정해지면 적는다 (welcome-coupon.sql 의 until 과 같게). null = 아직 안 정함 */
+export const WELCOME_UNTIL: number | null = null
+
+/** 신규 가입 쿠폰 쓰기. used = 이번에 씀, already = 이미 씀, expired = 기간이 지남, failed = 서버에 닿지 못함 */
+export async function redeemWelcome(storeId: string): Promise<"used" | "already" | "expired" | "failed"> {
+  if (state.coupons.some((c) => c.kind === "welcome")) return "already"
+  if (WELCOME_UNTIL != null && Date.now() > WELCOME_UNTIL) return "expired"
+  const put = () => update((s) => ({ ...s, coupons: [...s.coupons, { storeId, kind: "welcome", at: Date.now() }] }))
+  if (!supabase) {
+    put()
+    return "used"
+  }
+  if (!account.userId) return "failed"
+  const { data, error } = await supabase.rpc("use_welcome", { p_store: storeId })
   if (error) return "failed"
   if (data === "used") put()
   else void loadMine(account.userId)

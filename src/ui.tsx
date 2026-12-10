@@ -487,6 +487,9 @@ export function AccountMenu({ compact }: { compact?: boolean }) {
           <Link role="menuitem" to="/s/book" onClick={() => setOpen(false)} className={item}>
             도장 수첩
           </Link>
+          <Link role="menuitem" to="/s/coupons" onClick={() => setOpen(false)} className={item}>
+            쿠폰함
+          </Link>
           <Link role="menuitem" to="/s/saved" onClick={() => setOpen(false)} className={item}>
             관심 매장
           </Link>

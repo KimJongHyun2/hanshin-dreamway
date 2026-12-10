@@ -4,6 +4,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-d
 import { AccountPage, LoginGate, RoleGate } from "@/pages/Account"
 import { AdminFindings, AdminLayout, AdminOverview, AdminTools } from "@/pages/Admin"
 import { StudentCourses } from "@/pages/Courses"
+import { CouponsPage, WelcomeModal } from "@/pages/Coupons"
 import { DesktopHome, DesktopLayout, DesktopNews, DesktopSaved, DesktopStore } from "@/pages/Desktop"
 import { Credits } from "@/pages/Credits"
 import { OwnerInfo, OwnerLayout, OwnerPick, OwnerToday } from "@/pages/Owner"
@@ -32,6 +33,7 @@ export function App() {
           <Route path="me" element={<AccountPage />} />
           <Route path="store/:id" element={<Pick wide={<DesktopStore />} narrow={<StudentStore />} />} />
           <Route path="book" element={<LoginGate><StudentBook /></LoginGate>} />
+          <Route path="coupons" element={<LoginGate><CouponsPage /></LoginGate>} />
           <Route path="news" element={<Pick wide={<DesktopNews />} narrow={<StudentNews />} />} />
           <Route
             path="saved"
@@ -64,6 +66,7 @@ export function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <WelcomeModal />
       <Toasts />
     </HashRouter>
   )

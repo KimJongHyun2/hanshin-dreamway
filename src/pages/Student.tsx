@@ -8,7 +8,6 @@ import {
   COLA_AT,
   addFeedback,
   logInterest,
-  redeemCoupon,
   stampsByStore,
   ticketsLeft,
   TICKET_PER_REVIEW,
@@ -751,8 +750,9 @@ export function StudentBook() {
               )
             })}
           </ul>
-          <RecentCola storeId={openStore.id} />
-          <ColaCoupon storeId={openStore.id} reached={Math.min(openStamps.length, COLA_AT)} ready={colaReady(openStore.id, stamps, coupons, master)} used={colaUsedAt(openStore.id)} />
+          {colaReady(openStore.id, stamps, coupons, master) && (
+            <p className="mt-5 rounded-2xl bg-seal-soft px-4 py-3 text-[14px] font-semibold">🥤 음료 쿠폰이 쿠폰함에 들어갔어요</p>
+          )}
         </div>
       )}
 
@@ -773,90 +773,6 @@ export function StudentBook() {
       <p className="mt-6 px-1 text-[13px] leading-relaxed text-ink3">
         가게 화면의 리뷰 탭에서 리뷰를 올리면 그 가게 도장이 찍혀요 (하루 한 번, 가게마다 6개). 그 가게 3번째 도장에 그 가게 음료 1캔, {TICKET_PER_REVIEW ? "지금은 테스트 기간이라 도장 하나마다" : "6번째 도장에"} 쿠오 뽑기 티켓을 드려요. 음료는 받은 가게에서만 쓸 수 있어요.
       </p>
-    </div>
-  )
-}
-
-// 그 가게 음료 쿠폰 (그 가게 3번째 도장, 그 가게에서만). 학생이 사장님 앞에서 직접 눌러 쓴다.
-// 3개 전에는 "음료 받기"가 잠겨 있고, 누르면 "지금 쓸까요?"를 한 번 묻는다. 쓰면 "사용했어요"가 크게 뜨고 "사용 완료"로 바뀐다
-const SHOW_USED_MS = 10 * 60 * 1000
-const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
-
-function ColaCoupon({ storeId, reached, ready, used }: { storeId: string; reached: number; ready: boolean; used: boolean }) {
-  const [asking, setAsking] = useState(false)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setAsking(false), [storeId])
-
-  const use = async () => {
-    setBusy(true)
-    const r = await redeemCoupon(storeId)
-    setBusy(false)
-    setAsking(false)
-    if (r === "failed") toast("쓰지 못했어요. 잠시 뒤에 다시 해 주세요")
-    else if (r === "not-yet") toast("도장이 아직 모자라요")
-    else if (r === "already") toast("이 가게 음료는 이미 받았어요")
-  }
-
-  if (used) {
-    return (
-      <div className="mt-4 flex items-center gap-3 rounded-2xl bg-wash px-4 py-3.5">
-        <span className="text-[24px] leading-none opacity-60">🥤</span>
-        <p className="min-w-0 flex-1 text-[14px] font-semibold text-ink2">이 가게 음료 1캔</p>
-        <span className="shrink-0 rounded-full bg-leaf px-2.5 py-1 text-[12px] font-bold text-white">사용 완료</span>
-      </div>
-    )
-  }
-
-  return (
-    <div className={cx("mt-4 rounded-2xl px-4 py-4", ready ? "bg-seal-soft" : "bg-wash")}>
-      <div className="flex items-center gap-3">
-        <span className={cx("text-[28px] leading-none", !ready && "opacity-40 grayscale")}>🥤</span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[16px] font-bold">음료 1캔</p>
-          <p className="text-[13px] text-ink2">
-            {!ready ? `이 가게 도장 3개를 모으면 받을 수 있어요 · ${reached} / 3` : asking ? "지금 쓸까요? 한 번 쓰면 다시 쓸 수 없어요." : "이 가게에서 사장님께 보여 드리면서 눌러 주세요"}
-          </p>
-        </div>
-      </div>
-      {asking ? (
-        <div className="mt-3 flex gap-2">
-          <Btn tone="line" className="flex-1" onClick={() => setAsking(false)} disabled={busy}>
-            나중에
-          </Btn>
-          <Btn className="flex-1" onClick={use} disabled={busy}>
-            지금 쓰기
-          </Btn>
-        </div>
-      ) : (
-        <Btn className="mt-3 w-full" disabled={!ready} onClick={() => setAsking(true)}>
-          음료 받기
-        </Btn>
-      )}
-    </div>
-  )
-}
-
-// 방금(10분 안에) 이 가게에서 쓴 음료 쿠폰. 초까지 가는 시계로 캡처한 그림과 구분한다
-function RecentCola({ storeId }: { storeId: string }) {
-  const { coupons } = useAppState()
-  const last = coupons.find((c) => c.kind === "cola" && c.storeId === storeId)
-  const [now, setNow] = useState(Date.now())
-  const fresh = last != null && now - last.at < SHOW_USED_MS
-
-  useEffect(() => {
-    if (!last) return
-    setNow(Date.now())
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [last])
-
-  if (!fresh) return null
-  return (
-    <div className="mt-4 rounded-2xl bg-leaf px-5 py-6 text-center text-white">
-      <p className="text-[15px] font-semibold">🥤 음료 1캔</p>
-      <p className="mt-1 text-[32px] font-bold">사용했어요</p>
-      <p className="mt-2 text-[28px] font-bold tabular-nums">{clock.format(now)}</p>
-      <p className="mt-2 text-[13px] opacity-80">사장님께 이 화면을 보여 주세요</p>
     </div>
   )
 }
